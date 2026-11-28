@@ -81,8 +81,10 @@ def context_reader(user=Depends(identity)):
     return user
 
 
-def admin(user=Depends(identity)):
+def admin(request: Request, user=Depends(identity)):
     require_admin(user)
+    if request.app.state.settings.environment == "judge-demo" and request.method not in {"GET", "HEAD"}:
+        raise HTTPException(403, "The judge demo is read-only")
     return user
 
 
@@ -150,8 +152,27 @@ def ready(request: Request, db=Depends(database)):
         raise HTTPException(503, "A required dependency is unavailable") from None
 
 
+@router.get("/api/auth/demo", tags=["authentication"])
+def demo_mode(request: Request):
+    return {"enabled": request.app.state.settings.environment == "judge-demo"}
+
+
+@router.post("/api/auth/demo/{role}", response_model=TokenResponse, tags=["authentication"])
+def open_demo(role: str, request: Request, db=Depends(database)):
+    settings = request.app.state.settings
+    if settings.environment != "judge-demo" or role not in {"staff", "admin"}:
+        raise HTTPException(404, "Demo role is unavailable")
+    user = db.get(models.User, f"demo.{role}")
+    if not user or not user.active or not account_allowed(user, settings):
+        raise HTTPException(404, "Demo role is unavailable")
+    return TokenResponse(access_token=issue_token(user, settings), expires_in=settings.token_minutes * 60)
+
+
 @router.post("/api/auth/login", response_model=TokenResponse, tags=["authentication"])
 def login(body: Login, request: Request, db=Depends(database)):
+    settings = request.app.state.settings
+    if settings.environment == "judge-demo":
+        raise HTTPException(404, "Choose a demo role to open Lore")
     client = request.client.host if request.client else "local"
     now = monotonic()
     with _login_lock:
@@ -166,12 +187,10 @@ def login(body: Login, request: Request, db=Depends(database)):
             raise HTTPException(429, "Too many login attempts; retry later", headers={"Retry-After": "60"})
         attempts.append(now)
     user = authenticate(db, body.username, body.password)
-    settings = request.app.state.settings
     if not account_allowed(user, settings):
         raise HTTPException(401, "Invalid credentials")
-    if settings.environment != "judge-demo":
-        db.add(models.AuditLog(actor_id=user.id, action="auth.login"))
-        db.commit()
+    db.add(models.AuditLog(actor_id=user.id, action="auth.login"))
+    db.commit()
     return TokenResponse(access_token=issue_token(user, settings), expires_in=settings.token_minutes * 60)
 
 

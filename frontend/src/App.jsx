@@ -66,20 +66,17 @@ function storedToken() {
   }
 }
 
-function Login({ onLogin, message }) {
+function Login({ onLogin, message, judgeDemo }) {
   const [username, setUsername] = useState(DEMO_STAFF);
   const [password, setPassword] = useState(DEMO_PASSWORD);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  async function submit(event) {
-    event.preventDefault();
+  async function open(path, body, view) {
     setError("");
     setBusy(true);
     try {
-      const result = await request("/api/auth/login", {
-        method: "POST",
-        body: { username, password },
-      });
+      const result = await request(path, { method: "POST", body });
+      if (view) history.replaceState(null, "", `#${view}`);
       onLogin(result.data.access_token);
     } catch (e) {
       setError(e.message);
@@ -87,6 +84,11 @@ function Login({ onLogin, message }) {
       setBusy(false);
     }
   }
+  function submit(event) {
+    event.preventDefault();
+    open("/api/auth/login", { username, password });
+  }
+
   return (
     <div className="login-page">
       <header className="login-header">
@@ -120,7 +122,9 @@ function Login({ onLogin, message }) {
           <div className="login-form-wrap">
             <h2>Open Lore</h2>
             <p className="login-subtitle">
-              Start as Staff to ask questions. Choose Admin to import data.
+              {judgeDemo
+                ? "Choose Staff to ask questions or Admin to review sources and ownership."
+                : "Start as Staff to ask questions. Choose Admin to import data."}
             </p>
             <div className="account-grid">
               {ACCOUNTS.filter((account) =>
@@ -134,85 +138,96 @@ function Login({ onLogin, message }) {
                   aria-pressed={username === account.username}
                   onClick={() => {
                     setUsername(account.username);
-                    setPassword("ContextDemo!2026");
-                    setError("");
+                    if (judgeDemo) {
+                      const role = account.name.toLowerCase();
+                      open(`/api/auth/demo/${role}`, undefined, role === "admin" ? "data" : "ask");
+                    } else {
+                      setPassword(DEMO_PASSWORD);
+                      setError("");
+                    }
                   }}
                 >
                   <account.icon size={18} />
                   <span>
                     <strong>{account.name}</strong>
-                    <small>{account.detail}</small>
+                    <small>{judgeDemo && account.name === "Admin" ? "Sources and ownership" : account.detail}</small>
                   </span>
                   {username === account.username && <Check size={14} />}
                 </button>
               ))}
             </div>
-            <details className="other-roles">
-              <summary>Test another access role</summary>{" "}
-              <div className="account-grid">
-                {ACCOUNTS.filter(
-                  (account) => !["Staff", "Admin"].includes(account.name),
-                ).map((account) => (
-                  <button
-                    key={account.username}
-                    type="button"
-                    disabled={busy}
-                    className={`account-choice ${username === account.username ? "selected" : ""}`}
-                    aria-pressed={username === account.username}
-                    onClick={() => {
-                      setUsername(account.username);
-                      setPassword("ContextDemo!2026");
-                      setError("");
-                    }}
-                  >
-                    <account.icon size={18} />
-                    <span>
-                      <strong>{account.name}</strong>
-                      <small>{account.detail}</small>
-                    </span>
-                    {username === account.username && <Check size={14} />}
-                  </button>
-                ))}
-              </div>
-            </details>{" "}
-            <form onSubmit={submit} className="login-form">
-              <details className="custom-login">
-                <summary>Account credentials</summary>
-                <label className="field">
-                  <span>Username</span>
-                  <input
-                    name="username"
-                    autoComplete="username"
-                    required
-                    value={username}
-                    onChange={(e) => setUsername(e.target.value)}
-                  />
-                </label>
-                <label className="field">
-                  <span>Password</span>
-                  <input
-                    name="password"
-                    type="password"
-                    autoComplete="current-password"
-                    required
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                  />
-                </label>
-              </details>
+            {judgeDemo ? (
               <Notice>{error || message}</Notice>
-              <BusyButton busy={busy} type="submit">
-                {busy ? "Signing in…" : "Open workspace"}
-              </BusyButton>
-            </form>
-            <div className="demo-note">
-              <ShieldCheck size={17} />
-              <p>
-                These are fictional demo accounts. All use{" "}
-                <code>ContextDemo!2026</code>. Your role controls access to
-                every result.
-              </p>
-            </div>
+            ) : (
+              <>
+                <details className="other-roles">
+                  <summary>Test another access role</summary>{" "}
+                  <div className="account-grid">
+                    {ACCOUNTS.filter(
+                      (account) => !["Staff", "Admin"].includes(account.name),
+                    ).map((account) => (
+                      <button
+                        key={account.username}
+                        type="button"
+                        disabled={busy}
+                        className={`account-choice ${username === account.username ? "selected" : ""}`}
+                        aria-pressed={username === account.username}
+                        onClick={() => {
+                          setUsername(account.username);
+                          setPassword("ContextDemo!2026");
+                          setError("");
+                        }}
+                      >
+                        <account.icon size={18} />
+                        <span>
+                          <strong>{account.name}</strong>
+                          <small>{account.detail}</small>
+                        </span>
+                        {username === account.username && <Check size={14} />}
+                      </button>
+                    ))}
+                  </div>
+                </details>{" "}
+                <form onSubmit={submit} className="login-form">
+                  <details className="custom-login">
+                    <summary>Account credentials</summary>
+                    <label className="field">
+                      <span>Username</span>
+                      <input
+                        name="username"
+                        autoComplete="username"
+                        required
+                        value={username}
+                        onChange={(e) => setUsername(e.target.value)}
+                      />
+                    </label>
+                    <label className="field">
+                      <span>Password</span>
+                      <input
+                        name="password"
+                        type="password"
+                        autoComplete="current-password"
+                        required
+                        value={password}
+                        onChange={(e) => setPassword(e.target.value)}
+                      />
+                    </label>
+                  </details>
+                  <Notice>{error || message}</Notice>
+                  <BusyButton busy={busy} type="submit">
+                    {busy ? "Signing in…" : "Open workspace"}
+                  </BusyButton>
+                </form>
+                <div className="demo-note">
+                  <ShieldCheck size={17} />
+                  <p>
+                    These are fictional demo accounts. All use{" "}
+                    <code>ContextDemo!2026</code>. Your role controls access to
+                    every result.
+                  </p>
+                </div>
+              </>
+            )}
           </div>
         </section>
       </main>
@@ -223,9 +238,7 @@ function Login({ onLogin, message }) {
 export default function App() {
   const [token, setToken] = useState(storedToken);
   const [user, setUser] = useState(null);
-  const [openingDemo, setOpeningDemo] = useState(
-    () => !token && new URLSearchParams(location.search).get("demo") === "1",
-  );
+  const [judgeDemo, setJudgeDemo] = useState(null);
   const [loading, setLoading] = useState(Boolean(token));
   const [message, setMessage] = useState("");
   const tokenRef = useRef(token);
@@ -274,26 +287,17 @@ export default function App() {
     setToken(value);
   }, []);
   useEffect(() => {
-    if (!openingDemo) return;
     const controller = new AbortController();
-    request("/api/auth/login", {
-      method: "POST",
-      body: { username: DEMO_STAFF, password: DEMO_PASSWORD },
-      signal: controller.signal,
-    })
+    request("/api/auth/demo", { signal: controller.signal })
       .then(({ data }) => {
-        if (!controller.signal.aborted) login(data.access_token);
+        if (!controller.signal.aborted) setJudgeDemo(Boolean(data?.enabled));
       })
       .catch(() => {
-        if (!controller.signal.aborted)
-          setMessage("The judge demo could not open. Check that you are using the demo link.");
-      })
-      .finally(() => {
-        if (!controller.signal.aborted) setOpeningDemo(false);
+        if (!controller.signal.aborted) setJudgeDemo(false);
       });
     return () => controller.abort();
-  }, [login, openingDemo]);
-  if (loading || openingDemo)
+  }, []);
+  if (loading || judgeDemo === null)
     return (
       <div className="session-loading">
         <Logo />
@@ -301,11 +305,13 @@ export default function App() {
         <p>Opening your workspace…</p>
       </div>
     );
-  if (!user || !token) return <Login onLogin={login} message={message} />;
+  if (!user || !token)
+    return <Login onLogin={login} message={message} judgeDemo={judgeDemo} />;
   return (
     <Dashboard
       key={token}
       user={user}
+      judgeDemo={judgeDemo}
       token={token}
       onLogout={() => logout()}
       onExpired={expired}

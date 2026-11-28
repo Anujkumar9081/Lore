@@ -106,6 +106,7 @@ const SECTIONS = {
 
 function DataWorkspace({
   user,
+  judgeDemo,
   summary,
   onAsk,
   call,
@@ -119,6 +120,7 @@ function DataWorkspace({
   const [tab, setTab] = useState(
     connectionProvider ? "connections" : "overview",
   );
+  const canManage = user.is_admin && !judgeDemo;
   const [health, setHealth] = useState(null);
   useEffect(() => {
     const controller = new AbortController();
@@ -134,13 +136,8 @@ function DataWorkspace({
       <div className="workspace-tabs" aria-label="Data views">
         {[
           ["overview", "Sources"],
-          ...(user.is_admin
-            ? [
-                ["import", "Import records"],
-                ["connections", "Connections"],
-                ["ownership", "Ownership"],
-              ]
-            : []),
+          ...(canManage ? [["import", "Import records"], ["connections", "Connections"]] : []),
+          ...(user.is_admin ? [["ownership", "Ownership"]] : []),
           ["guide", "How data gets here"],
         ].map(([key, label]) => (
           <button
@@ -181,12 +178,12 @@ function DataWorkspace({
                 </p>
               </div>
               <span className="source-badge available">Import supported</span>
-              {user.is_admin ? (
+              {canManage ? (
                 <button className="button" onClick={() => setTab("import")}>
                   Import a workbook
                 </button>
               ) : (
-                <span className="muted small">An Admin can add records.</span>
+                <span className="muted small">{judgeDemo ? "Sample records" : "An Admin can add records."}</span>
               )}
             </div>
             {["Slack", "GitHub", "Google Docs", "Live meetings"].map((name) => (
@@ -209,7 +206,7 @@ function DataWorkspace({
               </div>
             ))}
           </section>
-          {user.is_admin && (
+          {canManage && (
             <button className="button" onClick={() => setTab("connections")}>
               Open Slack and GitHub connections
             </button>
@@ -257,17 +254,20 @@ function DataWorkspace({
             <strong>
               {tab === "import"
                 ? "Add records, then ask about them."
-                : "Update who is responsible."}
+                : judgeDemo ? "Review who is responsible." : "Update who is responsible."}
             </strong>
             <p>
               {tab === "import"
                 ? "Choose a workbook, import it, and review the result. Your existing records stay available."
-                : "Review missing owners first. Changes here update the backend and create an audit event."}
+                : judgeDemo
+                  ? "Review missing and inactive owners in the sample workspace."
+                  : "Review missing owners first. Changes here update the backend and create an audit event."}
             </p>
           </div>
           <AdminPage
             key={tab}
             mode={tab}
+            readOnly={judgeDemo}
             call={call}
             onUpdated={onUpdated}
             onAsk={onAsk}
@@ -278,7 +278,7 @@ function DataWorkspace({
   );
 }
 
-export default function Workspace({ user, token, onLogout, onExpired }) {
+export default function Workspace({ user, judgeDemo, token, onLogout, onExpired }) {
   const canRead = user.scopes.includes("knowledge:read");
   const allowed = canRead
     ? [
@@ -465,8 +465,8 @@ export default function Workspace({ user, token, onLogout, onExpired }) {
             <button
               className="account-switch"
               onClick={onLogout}
-              aria-label="Sign out and switch role"
-              title="Sign out and switch role"
+              aria-label={judgeDemo ? "Switch demo role" : "Sign out and switch role"}
+              title={judgeDemo ? "Switch demo role" : "Sign out and switch role"}
             >
               <span>{user.username}</span>
               <LogOut size={16} />
@@ -594,7 +594,7 @@ export default function Workspace({ user, token, onLogout, onExpired }) {
               navigate("graph");
             }}
             onConnect={
-              user.is_admin
+              user.is_admin && !judgeDemo
                 ? () => {
                     setConnectionProvider(view);
                     navigate("data");
@@ -607,6 +607,7 @@ export default function Workspace({ user, token, onLogout, onExpired }) {
           <DataWorkspace
             {...props}
             user={user}
+            judgeDemo={judgeDemo}
             summary={summary}
             connectionProvider={connectionProvider}
             onImported={navigate}
@@ -622,7 +623,7 @@ export default function Workspace({ user, token, onLogout, onExpired }) {
             revision={revision}
             initialChoice={agentSource}
             agentMode
-            canShare={user.is_admin}
+            canShare={user.is_admin && !judgeDemo}
             onData={() => navigate("data")}
             onWorkbook={() => navigate("decision-context")}
           />

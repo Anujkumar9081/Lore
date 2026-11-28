@@ -891,7 +891,7 @@ const SAMPLE_RECORD = {
   ],
 };
 
-export function AdminPage({ call, onUpdated, onAsk, mode = "import" }) {
+export function AdminPage({ call, onUpdated, onAsk, readOnly, mode = "import" }) {
   const tab = mode;
   const [file, setFile] = useState(null);
   const [json, setJson] = useState(JSON.stringify(SAMPLE_RECORD, null, 2));
@@ -937,7 +937,7 @@ export function AdminPage({ call, onUpdated, onAsk, mode = "import" }) {
   return (
     <>
       {tab === "ownership" ? (
-        <OwnershipPage call={call} onUpdated={onUpdated} />
+        <OwnershipPage call={call} onUpdated={onUpdated} readOnly={readOnly} />
       ) : (
         <>
           <div className="import-layout">
@@ -1068,7 +1068,7 @@ export function AdminPage({ call, onUpdated, onAsk, mode = "import" }) {
   );
 }
 
-function OwnershipPage({ call, onUpdated }) {
+function OwnershipPage({ call, onUpdated, readOnly }) {
   const [offset, setOffset] = useState(0);
   const [revision, setRevision] = useState(0);
   const [entity, setEntity] = useState("DEC-DEMO-D2");
@@ -1172,84 +1172,88 @@ function OwnershipPage({ call, onUpdated }) {
           </>
         )}
       </div>
-      <div className="import-layout ownership-forms">
-        <form className="panel padded-panel" onSubmit={reassign}>
-          <h2>Reassign a responsibility</h2>
-          <p className="muted">This creates an ownership audit event.</p>
-          <label className="field">
-            <span>Decision or task ID</span>
-            <input
-              required
-              value={entity}
-              onChange={(e) => setEntity(e.target.value)}
-            />
-          </label>
-          <label className="field">
-            <span>New employee ID</span>
-            <input
-              required
-              value={owner}
-              onChange={(e) => setOwner(e.target.value)}
-            />
-          </label>
-          <label className="field">
-            <span>Reason</span>
-            <input
-              required
-              minLength={5}
-              maxLength={500}
-              value={reason}
-              onChange={(e) => setReason(e.target.value)}
-            />
-          </label>
-          <div className="ownership-actions">
-            <BusyButton busy={mutation.busy} type="submit">
-              Reassign owner
-            </BusyButton>
+      {!readOnly && (
+        <>
+          <div className="import-layout ownership-forms">
+            <form className="panel padded-panel" onSubmit={reassign}>
+              <h2>Reassign a responsibility</h2>
+              <p className="muted">This creates an ownership audit event.</p>
+              <label className="field">
+                <span>Decision or task ID</span>
+                <input
+                  required
+                  value={entity}
+                  onChange={(e) => setEntity(e.target.value)}
+                />
+              </label>
+              <label className="field">
+                <span>New employee ID</span>
+                <input
+                  required
+                  value={owner}
+                  onChange={(e) => setOwner(e.target.value)}
+                />
+              </label>
+              <label className="field">
+                <span>Reason</span>
+                <input
+                  required
+                  minLength={5}
+                  maxLength={500}
+                  value={reason}
+                  onChange={(e) => setReason(e.target.value)}
+                />
+              </label>
+              <div className="ownership-actions">
+                <BusyButton busy={mutation.busy} type="submit">
+                  Reassign owner
+                </BusyButton>
+              </div>
+            </form>
+            <form className="panel padded-panel" onSubmit={updateEmployee}>
+              <h2>Test an employee departure</h2>
+              <p className="muted">
+                Mark the fictional owner inactive, then inspect the report. You can
+                restore them to active afterward.
+              </p>
+              <label className="field">
+                <span>Employee ID</span>
+                <input
+                  required
+                  value={employee}
+                  onChange={(e) => setEmployee(e.target.value)}
+                />
+              </label>
+              <label className="checkbox-field">
+                <input
+                  type="checkbox"
+                  checked={active}
+                  onChange={(e) => setActive(e.target.checked)}
+                />
+                Employee is active
+              </label>
+              <div className="ownership-actions">
+                <BusyButton busy={mutation.busy} type="submit">
+                  Update employee
+                </BusyButton>
+              </div>
+            </form>
           </div>
-        </form>
-        <form className="panel padded-panel" onSubmit={updateEmployee}>
-          <h2>Test an employee departure</h2>
-          <p className="muted">
-            Mark the fictional owner inactive, then inspect the report. You can
-            restore them to active afterward.
-          </p>
-          <label className="field">
-            <span>Employee ID</span>
-            <input
-              required
-              value={employee}
-              onChange={(e) => setEmployee(e.target.value)}
-            />
-          </label>
-          <label className="checkbox-field">
-            <input
-              type="checkbox"
-              checked={active}
-              onChange={(e) => setActive(e.target.checked)}
-            />
-            Employee is active
-          </label>
-          <div className="ownership-actions">
-            <BusyButton busy={mutation.busy} type="submit">
-              Update employee
-            </BusyButton>
-          </div>
-        </form>
-      </div>
-      <Notice>{mutation.error}</Notice>
-      {mutation.trace && (
-        <Notice tone="info">
-          <span className="inline-icon">
-            <CheckCircle2 size={16} />
-            Change saved. The report has been refreshed.
-          </span>
-        </Notice>
+          <Notice>{mutation.error}</Notice>
+          {mutation.trace && (
+            <Notice tone="info">
+              <span className="inline-icon">
+                <CheckCircle2 size={16} />
+                Change saved. The report has been refreshed.
+              </span>
+            </Notice>
+          )}
+          <JsonInspector
+            trace={mutation.trace}
+            filename="lore-ownership-update.json"
+          />
+        </>
       )}
-      <JsonInspector
-        trace={mutation.trace}
-        filename="lore-ownership-update.json"
-      />
     </>
   );
 }

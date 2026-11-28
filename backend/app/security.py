@@ -25,7 +25,7 @@ def authenticate(db, username: str, password: str):
 
 def account_allowed(user, settings):
     if settings.environment == "judge-demo":
-        return user.is_demo and user.username == "demo.staff" and not user.is_admin and not user.is_agent
+        return user.is_demo and user.id == user.username and user.username in {"demo.staff", "demo.admin"}
     return settings.environment != "production" or not user.is_demo
 
 
