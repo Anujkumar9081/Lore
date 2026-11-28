@@ -34,6 +34,7 @@ jobs:
       - run: docker compose up --build --wait --wait-timeout 240
       - run: docker compose exec -T -e CONTEXT_DATABASE_INTEGRATION=1 backend pytest tests/test_databases.py -q
       - run: docker compose exec -T -e CONTEXT_LIVE_URL=http://localhost:8000 backend pytest tests/test_mcp.py -q
+      - run: docker compose exec -T backend python -m scripts.evaluate --mcp-url http://localhost:8000 --output /tmp/lore-evaluation.json
       - if: failure()
         run: docker compose logs --tail=100
       - if: always()

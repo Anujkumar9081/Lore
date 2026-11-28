@@ -4,7 +4,7 @@
 
 Lore is an organizational memory backend for **INNOVEDAM 2026, PS-01: The Missing Context**. It connects decisions to their original evidence, distinguishes approved revisions from suggestions, reconstructs historical context, and gives employees and configured AI agents the same permission-aware answers.
 
-The workspace includes the supplied participant workbook locally. The official data is synthetic. A separate, clearly fictional payment-service scenario demonstrates PostgreSQL → CockroachDB → an unapproved rollback suggestion.
+The repository includes the released synthetic participant workbook, with provenance recorded in `backend/datasets/README.md`. A separate, clearly fictional payment-service scenario demonstrates PostgreSQL → CockroachDB → an unapproved rollback suggestion.
 
 ## Run
 
@@ -16,7 +16,7 @@ docker compose up --build
 
 Open **http://localhost:8000/docs** for the interactive API. Health: `/health`; readiness: `/ready`. PostgreSQL and Neo4j use persistent volumes. Migrations, demo accounts, and fictional demo records are initialized automatically. No `.env` file, API key, or model download is needed.
 
-On a fresh clone, the fictional demo works immediately. To include the released participant dataset, place `PS01_Missing_Context.xlsx` in `backend/datasets/` before startup. The workbook is deliberately excluded from Git; obtain it from the participant pack. A running instance can import it through the upload endpoint instead.
+On a fresh clone, both the released participant dataset and the fictional payment demo are imported automatically. A running instance can import another compatible workbook through the upload endpoint. The original challenge PDF and confidential jury material are not part of this repository.
 
 ### Run locally without Docker
 
@@ -266,7 +266,7 @@ Known boundaries:
 - Graph synchronization is eventual. PostgreSQL and Neo4j cannot share one transaction. The outbox, retries, readiness signal, and reauthorization make this explicit.
 - Current ACLs govern historical access. Identity activity is a current operational state; historical employee activity is not reconstructed. Ownership changes do preserve the prior owner through the audit trail.
 - There is no multi-tenant isolation, enterprise identity provider, live Slack/email sync, or automatic assignment of new owners.
-- Docker/PostgreSQL/Neo4j runtime validation was unavailable locally because Docker Desktop was not running and permission to start it was declined. Compose syntax and PostgreSQL migration generation are checked; live adapter tests and CI are supplied separately.
+- Docker was unavailable locally, but the full Compose build, PostgreSQL/pgvector and Neo4j integration test, and MCP transport test passed in [GitHub Actions](https://github.com/alokkumardalei-wq/Lore/actions/runs/46125499683). See the evaluation notes for the exact validated revision and local measurements.
 - The with/without real-agent comparison and a React dashboard remain outside the demonstrated backend workflow.
 
 ## References and disclosure

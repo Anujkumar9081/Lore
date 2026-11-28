@@ -8,7 +8,6 @@ __pycache__/
 .env
 .coverage
 reference/
-backend/datasets/*.xlsx
 backend/reports/*
 !backend/reports/.gitkeep
 .DS_Store
