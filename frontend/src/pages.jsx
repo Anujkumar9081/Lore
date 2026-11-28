@@ -104,19 +104,37 @@ const SCENARIOS = [
   },
 ];
 
-export function AskPage({ call, projects, project, setProject }) {
+export function AskPage({
+  call,
+  projects,
+  project,
+  setProject,
+  onExplore,
+  onData,
+}) {
   const [question, setQuestion] = useState(SCENARIOS[0].question);
   const [asOf, setAsOf] = useState("");
+  const [filters, setFilters] = useState(false);
+  const [tab, setTab] = useState("answer");
   const result = useRequest(call);
   const data = result.trace?.data;
+  useEffect(() => {
+    result.reset();
+  }, [project]);
   function choose(scenario) {
     setQuestion(scenario.question);
     setProject(scenario.project);
     setAsOf(scenario.asOf);
+    setFilters(Boolean(scenario.asOf));
+    result.reset();
+  }
+  function edit(update) {
+    update();
     result.reset();
   }
   async function submit(e) {
     e.preventDefault();
+    setTab("answer");
     await result.run("/api/knowledge/query", {
       method: "POST",
       body: {
@@ -127,210 +145,210 @@ export function AskPage({ call, projects, project, setProject }) {
     });
   }
   return (
-    <>
-      <div className="ask-layout">
-        <section className="panel query-panel">
-          <div className="panel-header">
-            <span className="panel-icon">
-              <MessageSquareText size={19} />
-            </span>
-            <div>
-              <h2>What would you like to know?</h2>
-              <p>Ask about a decision, its history, or who owns it.</p>
-            </div>
-          </div>
-          <form onSubmit={submit}>
-            <label className="sr-only" htmlFor="question">
-              Your question
-            </label>
-            <textarea
-              id="question"
-              className="question-input"
-              placeholder="Why did we choose this approach?"
-              value={question}
-              onChange={(e) => setQuestion(e.target.value)}
-              required
-              minLength={2}
-              maxLength={4000}
-              rows={4}
-            />
-            <div className="query-fields">
-              <ProjectField
-                projects={projects}
-                value={project}
-                onChange={setProject}
-              />
-              <DateField value={asOf} onChange={setAsOf} />
-            </div>
-            <div className="form-footer">
-              <span>
-                <ShieldCheck size={15} />
-                Only evidence you can access.
-              </span>
-              <BusyButton busy={result.busy} type="submit">
-                <Search size={17} />
-                {result.busy ? "Finding context…" : "Ask Lore"}
-              </BusyButton>
-            </div>
-          </form>
-        </section>
-        <aside className="scenario-panel">
-          <span className="eyebrow">A FEW PLACES TO START</span>
-          {SCENARIOS.map((s) => (
+    <div className="focused-ask">
+      <div className="source-context">
+        <FileText size={18} />
+        <span>
+          Searching imported records.{" "}
+          <button className="text-button" onClick={onData}>
+            Where does this data come from?
+          </button>
+        </span>
+      </div>
+      <section className="panel query-panel">
+        <form onSubmit={submit}>
+          <ProjectField
+            projects={projects}
+            value={project}
+            onChange={(value) => edit(() => setProject(value))}
+          />
+          <label className="question-label" htmlFor="question">
+            Your question
+          </label>
+          <textarea
+            id="question"
+            className="question-input"
+            rows={3}
+            value={question}
+            onChange={(e) => edit(() => setQuestion(e.target.value))}
+            required
+            minLength={2}
+            maxLength={4000}
+          />
+          <div className="form-footer">
             <button
-              key={s.title}
-              className="scenario"
-              onClick={() => choose(s)}
+              className="text-button"
+              type="button"
+              aria-expanded={filters}
+              onClick={() => setFilters(!filters)}
             >
-              <span className="scenario-icon">
-                <s.icon size={17} />
-              </span>
-              <span>
-                <strong>{s.title}</strong>
-                <small>{s.description}</small>
-              </span>
+              {asOf ? "Historical date selected" : "Choose a past date"}
+            </button>
+            <BusyButton type="submit" busy={result.busy}>
+              <Search size={17} />
+              {result.busy ? "Finding an answer…" : "Ask Lore"}
+            </BusyButton>
+          </div>
+          {filters && (
+            <div className="past-date">
+              <DateField
+                value={asOf}
+                onChange={(value) => edit(() => setAsOf(value))}
+              />
+            </div>
+          )}
+        </form>
+      </section>
+      <details className="example-questions">
+        <summary>Try an example question</summary>
+        <div className="example-grid">
+          {SCENARIOS.map((s) => (
+            <button key={s.title} onClick={() => choose(s)}>
+              <strong>{s.title}</strong>
+              <span>{s.description}</span>
             </button>
           ))}
-        </aside>
-      </div>
+        </div>
+        <p>Select an example, then click Ask Lore.</p>
+      </details>
       <Notice>{result.error}</Notice>
       {result.busy && (
         <div className="loading-results" role="status">
-          <LoaderCircle className="spin" size={22} />
-          Checking authority, time, and accessible evidence…
+          <LoaderCircle size={20} className="spin" />
+          Reading accessible records and checking the decision history…
         </div>
       )}
-      {!data && !result.busy && !result.error && (
-        <div className="answer-placeholder">
-          <div className="placeholder-symbol">
-            <Sparkles size={21} />
-          </div>
-          <div>
-            <h3>The answer is only part of the story.</h3>
-            <p>
-              Ask a question to see the decision, the reasoning, and the records
-              that support it.
-            </p>
-          </div>
+      {!data && !result.busy && (
+        <div className="quiet-help">
+          <h2>Start with the example above.</h2>
+          <p>
+            Click <strong>Ask Lore</strong>. Then open <strong>Evidence</strong>{" "}
+            to read the records behind the answer.
+          </p>
         </div>
       )}
       {data && (
         <section className="results" aria-live="polite">
           <div className="result-heading">
-            <h2>Your context</h2>
-            <div>
-              <Status value={data.resolution_status} />
-              <span className="small muted">{result.trace.elapsed} ms</span>
-            </div>
+            <h2>Your answer</h2>
+            <Status value={data.resolution_status} />
           </div>
-          <div className="answer-box">
-            <p className="answer-text">{data.answer}</p>
-            {data.uncertainty.length > 0 && (
-              <div className="uncertainty">
-                <strong>What remains uncertain</strong>
-                <ul>
-                  {data.uncertainty.map((u, i) => (
-                    <li key={i}>{u}</li>
-                  ))}
-                </ul>
-              </div>
-            )}
+          <div className="workspace-tabs" aria-label="Answer views">
+            {[
+              ["answer", "Answer"],
+              ["evidence", `Evidence (${data.evidence.length})`],
+              ["history", "History"],
+            ].map(([key, label]) => (
+              <button
+                key={key}
+                aria-pressed={tab === key}
+                onClick={() => setTab(key)}
+              >
+                {label}
+              </button>
+            ))}
           </div>
-          {data.relevant_decisions.length > 0 && (
+          {tab === "answer" && (
             <>
-              <SectionTitle count={data.relevant_decisions.length}>
-                Relevant decisions
-              </SectionTitle>
-              <div className="decision-grid">
-                {data.relevant_decisions.map((d) => (
-                  <DecisionCard key={d.decision_id} decision={d} />
-                ))}
-              </div>
-            </>
-          )}
-          {data.tasks?.length > 0 && (
-            <>
-              <SectionTitle count={data.tasks.length}>
-                Pending responsibilities
-              </SectionTitle>
-              <div className="panel">
-                <div className="table-scroll">
-                  <table>
-                    <thead>
-                      <tr>
-                        <th>Task</th>
-                        <th>Status</th>
-                        <th>Owner</th>
-                        <th>Due</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {data.tasks.map((t) => (
-                        <tr key={t.task_id}>
-                          <td>
-                            {t.title}
-                            <small>{t.task_id}</small>
-                          </td>
-                          <td>
-                            <Status value={t.status} />
-                          </td>
-                          <td>{t.owner_id || "Not recorded"}</td>
-                          <td>{t.due_date || "Not recorded"}</td>
-                        </tr>
+              <div className="answer-box">
+                <p className="answer-text">{data.answer}</p>
+                {data.uncertainty.length > 0 && (
+                  <div className="uncertainty">
+                    <strong>What is still unknown</strong>
+                    <ul>
+                      {data.uncertainty.map((u, i) => (
+                        <li key={i}>{u}</li>
                       ))}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-            </>
-          )}
-          <div className="results-columns">
-            <div>
-              {data.evidence.length > 0 && (
-                <>
-                  <SectionTitle count={data.evidence.length}>
-                    Supporting evidence
-                  </SectionTitle>
-                  <EvidenceList evidence={data.evidence} />
-                </>
-              )}
-            </div>
-            <div>
-              {data.decision_history.length > 0 && (
-                <>
-                  <SectionTitle count={data.decision_history.length}>
-                    Decision history
-                  </SectionTitle>
-                  <div className="panel timeline-panel">
-                    <Timeline decisions={data.decision_history} />
+                    </ul>
                   </div>
-                </>
+                )}
+              </div>
+              {data.relevant_decisions.length > 0 && (
+                <details className="answer-more">
+                  <summary>Decision details</summary>
+                  <div className="decision-grid">
+                    {data.relevant_decisions.map((d) => (
+                      <DecisionCard key={d.decision_id} decision={d} />
+                    ))}
+                  </div>
+                </details>
               )}
-              {data.authorized_conflicts.length > 0 && (
-                <details className="conflict-details">
+              {data.tasks?.length > 0 && (
+                <details className="answer-more">
                   <summary>
-                    {data.authorized_conflicts.length} conflicting or superseded
-                    records
+                    Related responsibilities ({data.tasks.length})
                   </summary>
-                  {data.authorized_conflicts.map((c, i) => (
-                    <div key={i}>
-                      <strong>
-                        {c.kind.replaceAll("_", " ").toLowerCase()}
-                      </strong>
-                      <p>{c.explanation}</p>
-                      <span className="small muted">
-                        {c.decision_ids.join(" · ")}
-                      </span>
-                    </div>
+                  {data.tasks.map((t) => (
+                    <p key={t.task_id}>
+                      <strong>{t.title}</strong> · {t.status} · Owner:{" "}
+                      {t.owner_id || "Not recorded"}
+                    </p>
                   ))}
                 </details>
               )}
-            </div>
-          </div>
+              <div className="answer-next">
+                <span>
+                  {data.evidence.length
+                    ? "Next: check the original records."
+                    : "Try another question or a project your account can access."}
+                </span>
+                {data.evidence.length > 0 && (
+                  <button className="button" onClick={() => setTab("evidence")}>
+                    Read the evidence
+                  </button>
+                )}
+              </div>
+            </>
+          )}
+          {tab === "evidence" && (
+            <>
+              <p className="section-intro">
+                Open a source to read the original text. These are the records
+                returned for this question.
+              </p>
+              {data.evidence.length ? (
+                <EvidenceList evidence={data.evidence} />
+              ) : (
+                <Empty title="No accessible evidence">
+                  This request returned no source records for your account.
+                </Empty>
+              )}
+              <div className="answer-next">
+                <span>Want to see how this project’s records connect?</span>
+                <button className="button" onClick={onExplore}>
+                  View current project graph
+                </button>
+              </div>
+            </>
+          )}
+          {tab === "history" && (
+            <>
+              {data.decision_history.length ? (
+                <div className="panel timeline-panel">
+                  <Timeline decisions={data.decision_history} />
+                </div>
+              ) : (
+                <Empty title="No history returned">
+                  There is no accessible decision history for this answer.
+                </Empty>
+              )}
+              {data.authorized_conflicts.length > 0 && (
+                <details className="answer-more">
+                  <summary>
+                    Conflicts and superseded records (
+                    {data.authorized_conflicts.length})
+                  </summary>
+                  {data.authorized_conflicts.map((c, i) => (
+                    <p key={i}>{c.explanation}</p>
+                  ))}
+                </details>
+              )}
+            </>
+          )}
           <JsonInspector trace={result.trace} filename="lore-answer.json" />
         </section>
       )}
-    </>
+    </div>
   );
 }
 
@@ -825,8 +843,8 @@ const SAMPLE_RECORD = {
   ],
 };
 
-export function AdminPage({ call, onUpdated }) {
-  const [tab, setTab] = useState("import");
+export function AdminPage({ call, onUpdated, onAsk, mode = "import" }) {
+  const tab = mode;
   const [file, setFile] = useState(null);
   const [json, setJson] = useState(JSON.stringify(SAMPLE_RECORD, null, 2));
   const [validation, setValidation] = useState("");
@@ -870,22 +888,6 @@ export function AdminPage({ call, onUpdated }) {
   }
   return (
     <>
-      <div className="segmented">
-        <button
-          className={tab === "import" ? "selected" : ""}
-          onClick={() => setTab("import")}
-        >
-          <Upload size={16} />
-          Import records
-        </button>
-        <button
-          className={tab === "ownership" ? "selected" : ""}
-          onClick={() => setTab("ownership")}
-        >
-          <Users size={16} />
-          Ownership
-        </button>
-      </div>
       {tab === "ownership" ? (
         <OwnershipPage call={call} onUpdated={onUpdated} />
       ) : (
@@ -929,7 +931,8 @@ export function AdminPage({ call, onUpdated }) {
                 </BusyButton>
               </form>
             </section>
-            <section className="panel padded-panel">
+            <details className="panel padded-panel advanced-import">
+              <summary>Add records as JSON · advanced</summary>
               <div className="panel-header">
                 <span className="panel-icon">
                   <Database size={19} />
@@ -961,7 +964,7 @@ export function AdminPage({ call, onUpdated }) {
                   Import records
                 </BusyButton>
               </form>
-            </section>
+            </details>
           </div>
           <Notice>{validation || result.error}</Notice>
           {result.trace && (
@@ -981,10 +984,28 @@ export function AdminPage({ call, onUpdated }) {
                 )}
               </div>
               <p className="small muted">Job ID: {result.trace.data.job_id}</p>
+              <p>
+                {result.trace.data.counts.inserted > 0
+                  ? `${result.trace.data.counts.inserted} new records added. Accounts with access can now query them.`
+                  : "No new records were added."}{" "}
+                {result.trace.data.counts.duplicates > 0
+                  ? `${result.trace.data.counts.duplicates} records already existed and were left unchanged.`
+                  : ""}
+              </p>
+              <button className="button button-primary" onClick={onAsk}>
+                Ask about imported records
+              </button>
               {result.trace.data.issues.length > 0 && (
                 <Notice tone="info">
-                  Some rows need attention. Inspect the response below for row
-                  numbers and validation details.
+                  <strong>Rows needing attention</strong>
+                  <ul>
+                    {result.trace.data.issues.map((issue, i) => (
+                      <li key={i}>
+                        Row {issue.row ?? "unknown"}:{" "}
+                        {issue.error || "Check the source record."}
+                      </li>
+                    ))}
+                  </ul>
                 </Notice>
               )}
             </section>

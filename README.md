@@ -40,12 +40,11 @@ Open **http://127.0.0.1:8000**. For frontend development, keep the backend runni
 
 ### Test through the browser
 
-- **Ask Lore:** submit a question, choose a project, or try the supplied current, historical, participant-data, and access-check examples. Expand evidence to read the actual source excerpt.
-- **Decisions:** browse current and previous decisions, with rationale, ownership, history, and evidence.
-- **Agent context:** preview the structured packet for a task, including constraints and unresolved questions.
-- **Knowledge graph:** the selected project loads automatically. Start with focused connections, search for a record, drag cards or the canvas, zoom, and reset with Fit view. Animated lines show relationship direction; pause motion at any time. The details panel explains relationships in plain language and loads further neighbors on request.
-- **How data gets here:** explains workbook sheets, JSON ingestion, validation, storage, and permission-aware retrieval. Slack, Google Docs, and live meeting connectors are not implemented; message and meeting nodes come from imported records.
-- **Data & ownership** (Admin): import a workbook or typed records, inspect import results, deactivate or restore employees, and reassign orphaned responsibilities. These actions change the local backend data.
+- **Ask a question:** choose a project and submit the prefilled example or your own question. Results have separate Answer, Evidence, and History views. Past dates and additional examples expand only when needed. Your answer stays available when you visit another section in the same session.
+- **Explore evidence:** switch between Decisions & history and the interactive Knowledge graph. Search, focus connections, drag, zoom, or pause the graph animation.
+- **Manage data:** see accessible record counts and source availability. Slack, GitHub, Google Docs, and live meeting integrations are explicitly shown as not connected. The How data gets here tab explains the import and retrieval flow.
+- **Manage data → Import records** (Admin): upload a workbook and review added, duplicate, or rejected rows. JSON ingestion is under Add records as JSON · advanced. Ownership changes are in a separate Ownership tab.
+- **Developer tools:** expand this menu for Agent context and API documentation. Agent accounts open directly into their scoped context view.
 
 Use **Inspect API response** to copy or download the actual JSON. Dates in the UI use IST. The account control signs out so you can compare roles; prior results are cleared when you switch accounts. Agent accounts see the context screen only.
 

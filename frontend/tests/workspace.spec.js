@@ -3,6 +3,8 @@ import path from "node:path";
 
 async function login(page, name = "Staff") {
   await page.goto("/");
+  if (!["Staff", "Admin"].includes(name))
+    await page.getByText("Test another access role", { exact: true }).click();
   await page.getByRole("button", { name: new RegExp(`^${name} `) }).click();
   await page.getByRole("button", { name: "Open workspace" }).click();
   await expect(
@@ -23,11 +25,15 @@ test("current and historical answers come from real evidence", async ({
     "Multi-region requirements",
   );
   await page
+    .getByRole("button", { name: "Read the evidence", exact: true })
+    .click();
+  await page
     .getByText("Fictional approved multi-region migration", { exact: true })
     .click();
   await expect(
     page.locator(".source-excerpt").filter({ hasText: "CockroachDB approved" }),
   ).toBeVisible();
+  await page.getByText("Try an example question", { exact: true }).click();
   await page.getByRole("button", { name: /A moment in the past/ }).click();
   await page
     .getByRole("button", { name: "Ask Lore", exact: true })
@@ -41,6 +47,7 @@ test("switching roles clears old evidence and enforces external access", async (
   page,
 }) => {
   await login(page, "Manager");
+  await page.getByText("Try an example question", { exact: true }).click();
   await page.getByRole("button", { name: /Test your access/ }).click();
   await page
     .getByRole("button", { name: "Ask Lore", exact: true })
@@ -50,6 +57,7 @@ test("switching roles clears old evidence and enforces external access", async (
     "123456 demo credits",
   );
   await page.getByRole("button", { name: "Sign out and switch role" }).click();
+  await page.getByText("Test another access role", { exact: true }).click();
   await page.getByRole("button", { name: /^External Test access/ }).click();
   await page.getByRole("button", { name: "Open workspace" }).click();
   await expect(page.locator("body")).not.toContainText("123456");
@@ -66,7 +74,9 @@ test("switching roles clears old evidence and enforces external access", async (
 
 test("decision detail and graph can be inspected", async ({ page }) => {
   await login(page);
-  await page.getByRole("button", { name: "Decisions", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Explore evidence", exact: true })
+    .click();
   await page
     .getByRole("button", { name: /CockroachDB database selection/ })
     .click();
@@ -93,7 +103,7 @@ test("agent packet preserves approved constraints", async ({ page }) => {
     "Maintain multi-region replication",
   );
   await expect(
-    page.getByRole("button", { name: "Data & ownership" }),
+    page.getByRole("button", { name: "Import records", exact: true }),
   ).toHaveCount(0);
   await page.getByText("Inspect API response", { exact: true }).click();
   await expect(page.locator("pre")).toContainText(
@@ -106,7 +116,10 @@ test("administrator can re-import the workbook without duplicating records", asy
   page,
 }) => {
   await login(page, "Admin");
-  await page.getByRole("button", { name: "Data & ownership" }).click();
+  await page.getByRole("button", { name: "Manage data", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Import records", exact: true })
+    .click();
   await page
     .getByLabel("Participant workbook")
     .setInputFiles(
@@ -131,7 +144,7 @@ test("small screens remain usable and sessions survive reload", async ({
   await login(page);
   await page.reload();
   await expect(
-    page.getByRole("heading", { name: "Find the context." }),
+    page.getByRole("heading", { name: "What would you like to know?" }),
   ).toBeVisible();
   const width = await page.evaluate(() => ({
     body: document.documentElement.scrollWidth,
@@ -149,6 +162,9 @@ test("graph supports search, focus, zoom, dragging and motion controls", async (
   page,
 }) => {
   await login(page);
+  await page
+    .getByRole("button", { name: "Explore evidence", exact: true })
+    .click();
   await page
     .getByRole("button", { name: "Knowledge graph", exact: true })
     .click();
@@ -199,6 +215,7 @@ test("data guide explains imported sources and no live connectors", async ({
   page,
 }) => {
   await login(page);
+  await page.getByRole("button", { name: "Manage data", exact: true }).click();
   await page
     .getByRole("button", { name: "How data gets here", exact: true })
     .click();
@@ -215,6 +232,50 @@ test("data guide explains imported sources and no live connectors", async ({
     "does not record, transcribe, or join meetings",
   );
   await page.setViewportSize({ width: 390, height: 844 });
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth),
+  ).toBeLessThanOrEqual(390);
+});
+
+test("three main tasks guide a user from question to evidence and sources", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await login(page);
+  await expect(
+    page
+      .getByRole("navigation", { name: "Main navigation" })
+      .getByRole("button"),
+  ).toHaveCount(3);
+  await expect(page.getByLabel("As of")).not.toBeVisible();
+  await page.screenshot({ path: "test-results/simple-home.png" });
+  await page.getByRole("button", { name: "Ask Lore", exact: true }).click();
+  await expect(page.locator(".answer-text")).toContainText("CockroachDB");
+  await expect(page.locator(".timeline")).not.toBeVisible();
+  await page
+    .getByRole("button", { name: "Read the evidence", exact: true })
+    .click();
+  await expect(page.locator(".evidence-card").first()).toBeVisible();
+  await page
+    .getByRole("button", { name: "View current project graph", exact: true })
+    .click();
+  await expect(page.getByLabel("Authorized knowledge graph")).toBeVisible();
+  await expect(page).toHaveURL(/#explore$/);
+  await page.goBack();
+  await expect(page.locator(".evidence-card").first()).toBeVisible();
+  await page.getByRole("button", { name: "Manage data", exact: true }).click();
+  await expect(
+    page.locator(".source-row").filter({ hasText: "Slack" }),
+  ).toContainText("Not connected");
+  await expect(
+    page.getByRole("button", { name: "Import a workbook", exact: true }),
+  ).toHaveCount(0);
+  await page.screenshot({ path: "test-results/simple-data.png" });
+  await page
+    .getByRole("button", { name: "Ask about these records", exact: true })
+    .click();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.screenshot({ path: "test-results/simple-mobile.png" });
   expect(
     await page.evaluate(() => document.documentElement.scrollWidth),
   ).toBeLessThanOrEqual(390);

@@ -1,0 +1,422 @@
+import { useCallback, useEffect, useState } from "react";
+import {
+  Bot,
+  Database,
+  FileSearch,
+  LogOut,
+  MessageSquareText,
+  RefreshCw,
+  ShieldCheck,
+  UserRound,
+} from "lucide-react";
+import { request } from "./api";
+import { Logo, Notice } from "./components";
+import {
+  AskPage,
+  ContextPage,
+  DecisionsPage,
+  GraphPage,
+  AdminPage,
+} from "./pages";
+import DataGuide from "./DataGuide";
+
+const SECTIONS = {
+  ask: {
+    label: "Ask a question",
+    title: "What would you like to know?",
+    description:
+      "Get an answer from your imported records, with evidence you can check.",
+    icon: MessageSquareText,
+  },
+  explore: {
+    label: "Explore evidence",
+    title: "Follow the evidence.",
+    description:
+      "Read decisions and their history, or see how records connect.",
+    icon: FileSearch,
+  },
+  data: {
+    label: "Manage data",
+    title: "Your data, in one place.",
+    description: "See where information comes from and add records to Lore.",
+    icon: Database,
+  },
+  context: {
+    label: "Agent context",
+    title: "Prepare context for an agent.",
+    description:
+      "Advanced: inspect the decisions and constraints returned for a task.",
+    icon: Bot,
+  },
+};
+
+function DataWorkspace({ user, summary, onAsk, call, onUpdated }) {
+  const [tab, setTab] = useState("overview");
+  const [health, setHealth] = useState(null);
+  useEffect(() => {
+    const controller = new AbortController();
+    request("/ready", { signal: controller.signal })
+      .then((r) => setHealth(r.data))
+      .catch(() => {
+        if (!controller.signal.aborted) setHealth({ status: "unavailable" });
+      });
+    return () => controller.abort();
+  }, []);
+  return (
+    <>
+      <div className="workspace-tabs" aria-label="Data views">
+        {[
+          ["overview", "Sources"],
+          ...(user.is_admin
+            ? [
+                ["import", "Import records"],
+                ["ownership", "Ownership"],
+              ]
+            : []),
+          ["guide", "How data gets here"],
+        ].map(([key, label]) => (
+          <button
+            key={key}
+            aria-pressed={tab === key}
+            onClick={() => setTab(key)}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+      {tab === "overview" && (
+        <div className="data-overview">
+          <section className="panel source-summary">
+            <div>
+              <span className="eyebrow">AVAILABLE TO YOUR ACCOUNT</span>
+              <h2>
+                {summary
+                  ? `${summary.accessible_records.toLocaleString()} records across ${summary.accessible_projects} projects`
+                  : "Access is controlled by your role"}
+              </h2>
+              <p>
+                Lore answers from records stored in your workspace. A question
+                does not fetch new data from external apps.
+              </p>
+            </div>
+            <button className="button button-primary" onClick={onAsk}>
+              Ask about these records
+            </button>
+          </section>
+          <section className="panel source-directory">
+            <div className="source-row">
+              <div>
+                <h3>Excel workbook & submitted records</h3>
+                <p>
+                  Documents, messages, meeting notes, tasks, people, and
+                  projects imported into Lore.
+                </p>
+              </div>
+              <span className="source-badge available">Import supported</span>
+              {user.is_admin ? (
+                <button className="button" onClick={() => setTab("import")}>
+                  Import a workbook
+                </button>
+              ) : (
+                <span className="muted small">An Admin can add records.</span>
+              )}
+            </div>
+            {["Slack", "GitHub", "Google Docs", "Live meetings"].map((name) => (
+              <div className="source-row" key={name}>
+                <div>
+                  <h3>{name}</h3>
+                  <p>
+                    {name === "Live meetings"
+                      ? "Meeting notes can be imported. Recording and transcription are not available."
+                      : "Automatic fetching is not available in this version."}
+                  </p>
+                </div>
+                <span className="source-badge">Not connected</span>
+              </div>
+            ))}
+          </section>
+          <p className="data-next-step">
+            New here?{" "}
+            <button className="text-button" onClick={() => setTab("guide")}>
+              See how an imported record becomes an answer
+            </button>
+            .
+          </p>
+          <details className="technical-details">
+            <summary>Database status</summary>
+            {!health ? (
+              <p>Checking database connections…</p>
+            ) : health.status !== "ready" ? (
+              <Notice>
+                Database readiness check failed. Check that the database
+                services are running.
+              </Notice>
+            ) : (
+              <p>
+                {health.database === "postgresql" ? "PostgreSQL" : "SQLite"}{" "}
+                connected ·{" "}
+                {health.graph === "ready"
+                  ? "Neo4j ready"
+                  : "Graph uses local SQL records"}
+                .
+              </p>
+            )}
+          </details>
+        </div>
+      )}
+      {tab === "guide" && <DataGuide />}
+      {["import", "ownership"].includes(tab) && user.is_admin && (
+        <>
+          <div className="section-guidance">
+            <strong>
+              {tab === "import"
+                ? "Add records, then ask about them."
+                : "Update who is responsible."}
+            </strong>
+            <p>
+              {tab === "import"
+                ? "Choose a workbook, import it, and review the result. Your existing records stay available."
+                : "Review missing owners first. Changes here update the backend and create an audit event."}
+            </p>
+          </div>
+          <AdminPage
+            key={tab}
+            mode={tab}
+            call={call}
+            onUpdated={onUpdated}
+            onAsk={onAsk}
+          />
+        </>
+      )}
+    </>
+  );
+}
+
+export default function Workspace({ user, token, onLogout, onExpired }) {
+  const canRead = user.scopes.includes("knowledge:read");
+  const allowed = canRead
+    ? ["ask", "explore", "data", "context"]
+    : ["context", "data"];
+  const initial = () =>
+    allowed.includes(location.hash.slice(1))
+      ? location.hash.slice(1)
+      : canRead
+        ? "ask"
+        : "context";
+  const [view, setView] = useState(initial);
+  const [exploreTab, setExploreTab] = useState("decisions");
+  const [project, setProject] = useState("DEMO-PAYMENTS");
+  const [projects, setProjects] = useState([]);
+  const [summary, setSummary] = useState(null);
+  const [error, setError] = useState("");
+  const [revision, setRevision] = useState(0);
+  const [busy, setBusy] = useState(false);
+  const call = useCallback(
+    async (path, options = {}) => {
+      try {
+        return await request(path, { ...options, token });
+      } catch (e) {
+        if (e.status === 401) onExpired();
+        throw e;
+      }
+    },
+    [token, onExpired],
+  );
+  useEffect(() => {
+    const change = () => setView(initial());
+    window.addEventListener("hashchange", change);
+    return () => window.removeEventListener("hashchange", change);
+  }, [canRead]);
+  function navigate(next) {
+    setView(next);
+    location.hash = next;
+    window.scrollTo({ top: 0 });
+  }
+  useEffect(() => {
+    const controller = new AbortController();
+    setBusy(true);
+    setError("");
+    if (!canRead) {
+      setProjects(
+        (user.project_ids || []).map((id) => ({ project_id: id, name: id })),
+      );
+      setBusy(false);
+      return () => controller.abort();
+    }
+    Promise.all([
+      call("/api/projects?limit=100", { signal: controller.signal }),
+      call("/api/dashboard/summary", { signal: controller.signal }),
+    ])
+      .then(([p, s]) => {
+        if (!controller.signal.aborted) {
+          setProjects(p.data.items);
+          setSummary(s.data);
+        }
+      })
+      .catch((e) => {
+        if (!controller.signal.aborted) setError(e.message);
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setBusy(false);
+      });
+    return () => controller.abort();
+  }, [call, canRead, revision, user.project_ids]);
+  const props = { call, project, setProject, projects };
+  const current = SECTIONS[view];
+  const navKeys = canRead ? ["ask", "explore", "data"] : ["context", "data"];
+  return (
+    <div className="workspace calm-workspace">
+      <aside className="sidebar">
+        <Logo />
+        <div className="workspace-label">
+          <div>
+            <strong>Your Lore workspace</strong>
+            <span>Imported organizational knowledge</span>
+          </div>
+        </div>
+        <nav aria-label="Main navigation">
+          {navKeys.map((key) => {
+            const page = SECTIONS[key];
+            return (
+              <button
+                key={key}
+                className={view === key ? "active" : ""}
+                aria-current={view === key ? "page" : undefined}
+                onClick={() => navigate(key)}
+              >
+                <page.icon size={19} />
+                {page.label}
+              </button>
+            );
+          })}
+        </nav>
+        <div className="sidebar-bottom">
+          <details className="tools-menu">
+            <summary>Developer tools</summary>
+            {canRead && (
+              <button
+                className="text-button"
+                onClick={() => navigate("context")}
+              >
+                <Bot size={16} />
+                Agent context
+              </button>
+            )}
+            <a href="/docs" target="_blank" rel="noreferrer">
+              API documentation
+            </a>
+          </details>
+          <button
+            className="account-footer"
+            onClick={onLogout}
+            aria-label="Sign out and switch role"
+          >
+            <span className="avatar">
+              <UserRound size={19} />
+            </span>
+            <span>
+              <strong>
+                {user.is_admin
+                  ? "Admin"
+                  : user.is_agent
+                    ? "Agent"
+                    : user.viewer_role}
+              </strong>
+              <small>Switch account</small>
+            </span>
+            <LogOut size={17} />
+          </button>
+        </div>
+      </aside>
+      <div className="workspace-main">
+        <header className="topbar">
+          <span className="breadcrumb">
+            Workspace <span>/</span>
+            <strong>{current.label}</strong>
+          </span>
+          <span className="role-pill">
+            <ShieldCheck size={14} />
+            {user.username}
+          </span>
+        </header>
+        <main className="main-content">
+          <div className="page-heading">
+            <div>
+              <h1>{current.title}</h1>
+              <p>{current.description}</p>
+            </div>
+            {view === "data" && (
+              <button
+                className="button"
+                disabled={busy}
+                onClick={() => setRevision((r) => r + 1)}
+              >
+                <RefreshCw size={16} />
+                Refresh
+              </button>
+            )}
+          </div>
+          <Notice>{error}</Notice>
+          {canRead && (
+            <div hidden={view !== "ask"}>
+              <AskPage
+                {...props}
+                onExplore={() => {
+                  setExploreTab("graph");
+                  navigate("explore");
+                }}
+                onData={() => navigate("data")}
+              />
+            </div>
+          )}
+          {view === "explore" && (
+            <>
+              <div className="workspace-tabs" aria-label="Evidence views">
+                <button
+                  aria-pressed={exploreTab === "decisions"}
+                  onClick={() => setExploreTab("decisions")}
+                >
+                  Decisions & history
+                </button>
+                <button
+                  aria-pressed={exploreTab === "graph"}
+                  onClick={() => setExploreTab("graph")}
+                >
+                  Knowledge graph
+                </button>
+              </div>
+              {exploreTab === "decisions" ? (
+                <DecisionsPage {...props} revision={revision} />
+              ) : (
+                <GraphPage {...props} />
+              )}
+            </>
+          )}
+          {view === "data" && (
+            <DataWorkspace
+              user={user}
+              summary={summary}
+              call={call}
+              onUpdated={() => setRevision((r) => r + 1)}
+              onAsk={() => navigate(canRead ? "ask" : "context")}
+            />
+          )}
+          {view === "context" && <ContextPage {...props} />}
+          <details className="mobile-tools">
+            <summary>Developer tools</summary>
+            <button className="text-button" onClick={() => navigate("context")}>
+              Agent context
+            </button>
+            <a href="/docs" target="_blank" rel="noreferrer">
+              API documentation
+            </a>
+          </details>
+          <footer className="content-footer">
+            <span>Lore · Answers with evidence.</span>
+            <span>Your account’s access applies throughout.</span>
+          </footer>
+        </main>
+      </div>
+    </div>
+  );
+}

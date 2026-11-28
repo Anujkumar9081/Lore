@@ -61,10 +61,11 @@ export default function DataGuide() {
             <div>
               <h3>Import</h3>
               <p>
-                Sign in as Admin, open Data & ownership, choose your participant
-                .xlsx workbook, and click Import workbook. The bundled workbook
-                is already imported on a fresh setup. You can also paste a typed
-                JSON batch under Add source records.
+                Sign in as Admin, open Manage data, select Import records,
+                choose your participant .xlsx workbook, and click Import
+                workbook. The bundled workbook is already imported on a fresh
+                setup. You can also paste a typed JSON batch under Add source
+                records.
               </p>
             </div>
           </li>

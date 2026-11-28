@@ -113,13 +113,15 @@ export function ProjectField({ projects, value, onChange }) {
             value={value}
             onChange={(e) => onChange(e.target.value)}
           >
-            <option value="">Detect from question</option>
+            <option value="">No project filter</option>
             {!known && value && (
-              <option value={value}>{value} · entered ID</option>
+              <option value={value}>
+                {value === "DEMO-PAYMENTS" ? "Payment service demo" : value}
+              </option>
             )}
             {projects.map((p) => (
               <option key={p.project_id} value={p.project_id}>
-                {p.name} · {p.project_id}
+                {p.name}
               </option>
             ))}
           </select>
