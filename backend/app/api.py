@@ -154,7 +154,8 @@ def ready(request: Request, db=Depends(database)):
 
 @router.get("/api/auth/demo", tags=["authentication"])
 def demo_mode(request: Request):
-    return {"enabled": request.app.state.settings.environment == "judge-demo"}
+    environment = request.app.state.settings.environment
+    return {"enabled": environment == "judge-demo", "production": environment == "production"}
 
 
 @router.post("/api/auth/demo/{role}", response_model=TokenResponse, tags=["authentication"])
