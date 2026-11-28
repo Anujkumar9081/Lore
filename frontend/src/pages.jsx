@@ -1202,9 +1202,11 @@ function OwnershipPage({ call, onUpdated }) {
               onChange={(e) => setReason(e.target.value)}
             />
           </label>
-          <BusyButton busy={mutation.busy} type="submit">
-            Reassign owner
-          </BusyButton>
+          <div className="ownership-actions">
+            <BusyButton busy={mutation.busy} type="submit">
+              Reassign owner
+            </BusyButton>
+          </div>
         </form>
         <form className="panel padded-panel" onSubmit={updateEmployee}>
           <h2>Test an employee departure</h2>
@@ -1228,9 +1230,11 @@ function OwnershipPage({ call, onUpdated }) {
             />
             Employee is active
           </label>
-          <BusyButton busy={mutation.busy} type="submit">
-            Update employee
-          </BusyButton>
+          <div className="ownership-actions">
+            <BusyButton busy={mutation.busy} type="submit">
+              Update employee
+            </BusyButton>
+          </div>
         </form>
       </div>
       <Notice>{mutation.error}</Notice>

@@ -1083,9 +1083,24 @@ tbody tr:hover,
   display: flex;
   gap: 0.45rem;
 }
-.constraint-panel p + p,
-.ownership-forms form > * + * {
+.constraint-panel p + p {
   margin-top: 0.65rem;
+}
+
+.ownership-forms {
+  margin-top: 1rem;
+}
+.ownership-forms > form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+}
+.ownership-forms .checkbox-field {
+  align-self: flex-start;
+}
+.ownership-actions {
+  margin-top: auto;
+  padding-top: 0.75rem;
 }
 
 .graph-explanation,
