@@ -23,6 +23,12 @@ def authenticate(db, username: str, password: str):
     return user
 
 
+def account_allowed(user, settings):
+    if settings.environment == "judge-demo":
+        return user.is_demo and user.username == "demo.staff" and not user.is_admin and not user.is_agent
+    return settings.environment != "production" or not user.is_demo
+
+
 def issue_token(user, settings):
     now = utcnow().replace(tzinfo=timezone.utc)
     return jwt.encode(
@@ -54,7 +60,7 @@ def token_user(db, token: str, settings):
         raise HTTPException(401, "Invalid or expired credentials") from None
     if not user or not user.active:
         raise HTTPException(401, "Invalid or expired credentials")
-    if settings.environment == "production" and user.is_demo:
+    if not account_allowed(user, settings):
         raise HTTPException(401, "Invalid or expired credentials")
     if user.employee_id:
         employee = db.get(Employee, user.employee_id)

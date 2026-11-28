@@ -16,10 +16,13 @@ import {
 import { request } from "./api";
 import { BusyButton, Logo, Notice } from "./components";
 
+const DEMO_STAFF = "demo.staff";
+const DEMO_PASSWORD = "ContextDemo!2026";
+
 const ACCOUNTS = [
   {
     name: "Staff",
-    username: "demo.staff",
+    username: DEMO_STAFF,
     detail: "Internal knowledge",
     icon: UserRound,
   },
@@ -64,8 +67,8 @@ function storedToken() {
 }
 
 function Login({ onLogin, message }) {
-  const [username, setUsername] = useState("demo.staff");
-  const [password, setPassword] = useState("ContextDemo!2026");
+  const [username, setUsername] = useState(DEMO_STAFF);
+  const [password, setPassword] = useState(DEMO_PASSWORD);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   async function submit(event) {
@@ -220,6 +223,9 @@ function Login({ onLogin, message }) {
 export default function App() {
   const [token, setToken] = useState(storedToken);
   const [user, setUser] = useState(null);
+  const [openingDemo, setOpeningDemo] = useState(
+    () => !token && new URLSearchParams(location.search).get("demo") === "1",
+  );
   const [loading, setLoading] = useState(Boolean(token));
   const [message, setMessage] = useState("");
   const tokenRef = useRef(token);
@@ -257,7 +263,7 @@ export default function App() {
       });
     return () => controller.abort();
   }, [token, logout]);
-  function login(value) {
+  const login = useCallback((value) => {
     try {
       sessionStorage.setItem("lore-token", value);
     } catch {
@@ -266,8 +272,28 @@ export default function App() {
     setMessage("");
     setLoading(true);
     setToken(value);
-  }
-  if (loading)
+  }, []);
+  useEffect(() => {
+    if (!openingDemo) return;
+    const controller = new AbortController();
+    request("/api/auth/login", {
+      method: "POST",
+      body: { username: DEMO_STAFF, password: DEMO_PASSWORD },
+      signal: controller.signal,
+    })
+      .then(({ data }) => {
+        if (!controller.signal.aborted) login(data.access_token);
+      })
+      .catch(() => {
+        if (!controller.signal.aborted)
+          setMessage("The judge demo could not open. Check that you are using the demo link.");
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setOpeningDemo(false);
+      });
+    return () => controller.abort();
+  }, [login, openingDemo]);
+  if (loading || openingDemo)
     return (
       <div className="session-loading">
         <Logo />

@@ -31,7 +31,7 @@ from app.schemas import (
     TokenResponse,
     StrictModel,
 )
-from app.security import authenticate, issue_token, require_admin, require_scope, token_user
+from app.security import account_allowed, authenticate, issue_token, require_admin, require_scope, token_user
 from app.services.activity import Provider, activity, import_catalog, origin, source_relationship_graph
 from app.services.answers import answer_question
 from app.services.connections import (
@@ -166,11 +166,12 @@ def login(body: Login, request: Request, db=Depends(database)):
             raise HTTPException(429, "Too many login attempts; retry later", headers={"Retry-After": "60"})
         attempts.append(now)
     user = authenticate(db, body.username, body.password)
-    if request.app.state.settings.environment == "production" and user.is_demo:
-        raise HTTPException(401, "Invalid credentials")
-    db.add(models.AuditLog(actor_id=user.id, action="auth.login"))
-    db.commit()
     settings = request.app.state.settings
+    if not account_allowed(user, settings):
+        raise HTTPException(401, "Invalid credentials")
+    if settings.environment != "judge-demo":
+        db.add(models.AuditLog(actor_id=user.id, action="auth.login"))
+        db.commit()
     return TokenResponse(access_token=issue_token(user, settings), expires_in=settings.token_minutes * 60)
 
 

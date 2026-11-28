@@ -33,6 +33,19 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def production_guards(self):
+        if self.environment == "judge-demo":
+            if (
+                not self.demo_mode
+                or self.database_url != "sqlite:////tmp/lore-judges.db"
+                or self.dataset_path != "datasets/PS01_Missing_Context.xlsx"
+                or self.dataset_mapping != "datasets/mapping.json"
+                or self.neo4j_uri
+                or self.slack_bot_token.get_secret_value()
+                or self.slack_client_secret.get_secret_value()
+                or self.jwt_secret == DEMO_SECRET
+                or len(self.jwt_secret) < 32
+            ):
+                raise ValueError("Judge demo requires isolated SQLite, bundled data, and a unique JWT secret")
         if self.environment == "production":
             if self.demo_mode or self.jwt_secret == DEMO_SECRET or len(self.jwt_secret) < 32:
                 raise ValueError(
