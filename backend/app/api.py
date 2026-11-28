@@ -4,6 +4,7 @@ from threading import Lock
 from time import monotonic
 from fastapi import APIRouter, Depends, File, HTTPException, Query as Param, Request, UploadFile
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from fastapi.responses import FileResponse
 from sqlalchemy import func, select, text
 from app import models
 from app.schemas import (
@@ -97,7 +98,10 @@ def decision_bundle(db, user, as_of=None, project_id=None):
 
 
 @router.get("/", tags=["health"])
-def root():
+def root(request: Request):
+    index = request.app.state.frontend_dist / "index.html"
+    if index.is_file():
+        return FileResponse(index, media_type="text/html")
     return {
         "service": "Lore",
         "version": "0.1.0",

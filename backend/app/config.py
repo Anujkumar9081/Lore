@@ -19,6 +19,7 @@ class Settings(BaseSettings):
     cors_origins: list[str] = ["http://localhost:3000", "http://localhost:5173"]
     dataset_path: str = "datasets/PS01_Missing_Context.xlsx"
     dataset_mapping: str = "datasets/mapping.json"
+    frontend_dist: str = "../frontend/dist"
     embeddings_enabled: bool = False
     embedding_model: str = "sentence-transformers/all-MiniLM-L6-v2"
     upload_limit_bytes: int = 5_000_000

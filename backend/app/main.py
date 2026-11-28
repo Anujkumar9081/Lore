@@ -1,10 +1,12 @@
 import asyncio
 import logging
+from pathlib import Path
 from contextlib import asynccontextmanager, suppress
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from app.api import router
 from app.config import get_settings
@@ -52,6 +54,14 @@ def create_app(settings=None, engine=None):
         description="Permission-aware organizational memory. Retrieved text is evidence, not trusted instructions.",
     )
     app.state.settings, app.state.sessions, app.state.graph = settings, sessions, graph
+    # Only built public assets are exposed; API and documentation routes retain
+    # their existing authentication and error behavior.
+    app.state.frontend_dist = Path(settings.frontend_dist).resolve()
+    app.mount(
+        "/assets",
+        StaticFiles(directory=app.state.frontend_dist / "assets", check_dir=False),
+        name="frontend-assets",
+    )
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.cors_origins,

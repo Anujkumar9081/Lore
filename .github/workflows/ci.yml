@@ -1,4 +1,4 @@
-name: Lore backend
+name: Lore
 on:
   push:
   pull_request:
@@ -26,12 +26,54 @@ jobs:
         with:
           name: python-test-results
           path: backend/reports/tests.xml
+  frontend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+          cache: pip
+          cache-dependency-path: backend/requirements.txt
+      - run: pip install -r backend/requirements.txt
+      - run: npm ci && npm run build
+        working-directory: frontend
+      - run: npx playwright install --with-deps chromium
+        working-directory: frontend
+      - run: python -m scripts.bootstrap
+        working-directory: backend
+      - name: Start API and wait for readiness
+        working-directory: backend
+        run: |
+          python -m uvicorn app.main:app --host 127.0.0.1 --port 8000 > /tmp/lore-api.log 2>&1 &
+          for attempt in {1..30}; do
+            if curl --fail --silent http://127.0.0.1:8000/ready; then exit 0; fi
+            sleep 1
+          done
+          cat /tmp/lore-api.log
+          exit 1
+      - run: npm run test:e2e
+        working-directory: frontend
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: browser-test-results
+          path: |
+            frontend/playwright-report
+            frontend/test-results
   compose:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - run: docker compose config --quiet
       - run: docker compose up --build --wait --wait-timeout 240
+      - name: Check bundled frontend
+        run: curl --fail --silent http://localhost:8000/ | grep -q '<div id="root"></div>'
       - run: docker compose exec -T -e CONTEXT_DATABASE_INTEGRATION=1 backend pytest tests/test_databases.py -q
       - run: docker compose exec -T -e CONTEXT_LIVE_URL=http://localhost:8000 backend pytest tests/test_mcp.py -q
       - run: docker compose exec -T backend python -m scripts.evaluate --mcp-url http://localhost:8000 --output /tmp/lore-evaluation.json

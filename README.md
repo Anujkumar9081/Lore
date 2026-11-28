@@ -2,7 +2,7 @@
 
 **Know the story behind the decision.**
 
-Lore is an organizational memory backend for **INNOVEDAM 2026, PS-01: The Missing Context**. It connects decisions to their original evidence, distinguishes approved revisions from suggestions, reconstructs historical context, and gives employees and configured AI agents the same permission-aware answers.
+Lore is an organizational memory application for **INNOVEDAM 2026, PS-01: The Missing Context**. It connects decisions to their original evidence, distinguishes approved revisions from suggestions, reconstructs historical context, and gives employees and configured AI agents the same permission-aware answers. A React testing workspace lets you exercise the backend from your browser.
 
 The repository includes the released synthetic participant workbook, with provenance recorded in `backend/datasets/README.md`. A separate, clearly fictional payment-service scenario demonstrates PostgreSQL → CockroachDB → an unapproved rollback suggestion.
 
@@ -14,23 +14,39 @@ From this repository, with Docker Desktop running:
 docker compose up --build
 ```
 
-Open **http://localhost:8000/docs** for the interactive API. Health: `/health`; readiness: `/ready`. PostgreSQL and Neo4j use persistent volumes. Migrations, demo accounts, and fictional demo records are initialized automatically. No `.env` file, API key, or model download is needed.
+Open **http://localhost:8000**, choose **Staff**, and select **Open workspace**. The React frontend and API share this address. Interactive API documentation remains at `/docs`; health: `/health`; readiness: `/ready`. PostgreSQL and Neo4j use persistent volumes. Migrations, demo accounts, and fictional demo records are initialized automatically. No `.env` file, API key, or model download is needed.
 
 On a fresh clone, both the released participant dataset and the fictional payment demo are imported automatically. A running instance can import another compatible workbook through the upload endpoint. The original challenge PDF and confidential jury material are not part of this repository.
 
 ### Run locally without Docker
 
-Python 3.13 is used by the container and the tested local environment.
+Use Python 3.13 and Node.js 22.12 or later. Build the frontend once, then start the backend:
 
 ```bash
 python3 -m venv .venv
 .venv/bin/python -m pip install -r backend/requirements.txt
+cd frontend
+npm ci
+npm run build
+cd ..
 cd backend
 ../.venv/bin/python -m scripts.bootstrap
 ../.venv/bin/python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
 ```
 
 This mode uses SQLite and a SQL graph projection. It exercises the same resolver, APIs, and MCP adapter. It does **not** exercise PostgreSQL, pgvector operators, or Neo4j. Compose selects those production storage adapters.
+
+Open **http://127.0.0.1:8000**. For frontend development, keep the backend running and run `npm run dev` from `frontend/`; Vite serves port 5173 and proxies API requests to port 8000. Rebuild after editing the frontend to update the version served on port 8000.
+
+### Test through the browser
+
+- **Ask Lore:** submit a question, choose a project, or try the supplied current, historical, participant-data, and access-check examples. Expand evidence to read the actual source excerpt.
+- **Decisions:** browse current and previous decisions, with rationale, ownership, history, and evidence.
+- **Agent context:** preview the structured packet for a task, including constraints and unresolved questions.
+- **Knowledge graph:** load an authorized project graph, select a node, and explore its neighbors.
+- **Data & ownership** (Admin): import a workbook or typed records, inspect import results, deactivate or restore employees, and reassign orphaned responsibilities. These actions change the local backend data.
+
+Use **Inspect API response** to copy or download the actual JSON. Dates in the UI use IST. The account control signs out so you can compare roles; prior results are cleared when you switch accounts. Agent accounts see the context screen only.
 
 ### Demo accounts
 
@@ -180,7 +196,7 @@ Interactive request and response schemas are in `/docs`, with machine-readable `
 
 List endpoints use `offset` and `limit`. Graph requests bound nodes, edges, depth (maximum three), and Cypher execution time. Errors use an `error` object; inaccessible and nonexistent resource IDs return the same 404 message. Schema errors do not echo submitted content.
 
-This submission is the requested **backend**. A React dashboard is not included. Connect a frontend to port 8000, authenticate, send its bearer token, display the structured answer and evidence, and draw the returned authorized graph. Default CORS origins are `localhost:3000` and `localhost:5173`; configure `CORS_ORIGINS` for another origin. The interactive API provides the standalone demo workflow.
+The included React workspace authenticates through the same API and sends the account's bearer token on protected requests. The browser keeps the token in session storage; the server enforces all roles, scopes, and source permissions. No mock API or external model is needed. FastAPI serves the built assets from `FRONTEND_DIST` (default `../frontend/dist`). Without a frontend build, the root returns the backend metadata response. Default CORS origins are `localhost:3000` and `localhost:5173`; configure `CORS_ORIGINS` for another origin.
 
 ## MCP
 
@@ -243,6 +259,16 @@ docker compose exec -T -e CONTEXT_LIVE_URL=http://localhost:8000 backend pytest 
 
 The test suite also covers inaccessible graph paths, future validity leakage, late-recorded events, unauthorized approvers, revocation, cycles, ambiguous identities, ACL changes, idempotency, ownership continuity, graph retry failures, and concurrent sync generations.
 
+Browser tests use the running backend and its seeded accounts and dataset:
+
+```bash
+cd frontend
+npx playwright install chromium
+npm run test:e2e
+```
+
+They verify current and historical answers, permission changes between accounts, decision evidence, graph navigation, agent constraints, idempotent workbook upload, session restoration, and mobile layout. Set `LORE_URL` to test another local deployment. CI also builds the frontend and runs these flows against a fresh backend.
+
 An optional real-agent comparison harness is provided:
 
 ```bash
@@ -267,7 +293,7 @@ Known boundaries:
 - Current ACLs govern historical access. Identity activity is a current operational state; historical employee activity is not reconstructed. Ownership changes do preserve the prior owner through the audit trail.
 - There is no multi-tenant isolation, enterprise identity provider, live Slack/email sync, or automatic assignment of new owners.
 - Docker was unavailable locally, but the full Compose build, PostgreSQL/pgvector and Neo4j integration test, and MCP transport test passed in [GitHub Actions](https://github.com/alokkumardalei-wq/Lore/actions/runs/46125499683). See the evaluation notes for the exact validated revision and local measurements.
-- The with/without real-agent comparison and a React dashboard remain outside the demonstrated backend workflow.
+- The with/without real-agent comparison remains unmeasured. The testing workspace exposes the main workflows; advanced extraction review and ACL editing remain available through `/docs`.
 
 ## References and disclosure
 

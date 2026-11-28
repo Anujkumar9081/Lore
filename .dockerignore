@@ -1,0 +1,16 @@
+.git
+.venv
+.env
+reference
+**/node_modules
+**/__pycache__
+**/.pytest_cache
+**/.ruff_cache
+**/*.db
+**/*.db-*
+**/.env
+**/test-results
+**/playwright-report
+**/.sites-runtime
+frontend/dist
+backend/reports
