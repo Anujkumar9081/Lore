@@ -3,6 +3,7 @@ import {
   Bot,
   Database,
   FileSearch,
+  GitBranch,
   LogOut,
   MessageSquareText,
   RefreshCw,
@@ -31,9 +32,14 @@ const SECTIONS = {
   explore: {
     label: "Explore evidence",
     title: "Follow the evidence.",
-    description:
-      "Read decisions and their history, or see how records connect.",
+    description: "Read decisions, their history, and the records behind them.",
     icon: FileSearch,
+  },
+  graph: {
+    label: "Knowledge graph",
+    title: "Knowledge graph",
+    description: "See how decisions, people, and source records connect.",
+    icon: GitBranch,
   },
   data: {
     label: "Manage data",
@@ -195,7 +201,7 @@ function DataWorkspace({ user, summary, onAsk, call, onUpdated }) {
 export default function Workspace({ user, token, onLogout, onExpired }) {
   const canRead = user.scopes.includes("knowledge:read");
   const allowed = canRead
-    ? ["ask", "explore", "data", "context"]
+    ? ["ask", "graph", "explore", "data", "context"]
     : ["context", "data"];
   const initial = () =>
     allowed.includes(location.hash.slice(1))
@@ -204,7 +210,6 @@ export default function Workspace({ user, token, onLogout, onExpired }) {
         ? "ask"
         : "context";
   const [view, setView] = useState(initial);
-  const [exploreTab, setExploreTab] = useState("decisions");
   const [project, setProject] = useState("DEMO-PAYMENTS");
   const [projects, setProjects] = useState([]);
   const [summary, setSummary] = useState(null);
@@ -263,7 +268,9 @@ export default function Workspace({ user, token, onLogout, onExpired }) {
   }, [call, canRead, revision, user.project_ids]);
   const props = { call, project, setProject, projects };
   const current = SECTIONS[view];
-  const navKeys = canRead ? ["ask", "explore", "data"] : ["context", "data"];
+  const navKeys = canRead
+    ? ["ask", "graph", "explore", "data"]
+    : ["context", "data"];
   return (
     <div className="workspace calm-workspace">
       <aside className="sidebar">
@@ -361,37 +368,15 @@ export default function Workspace({ user, token, onLogout, onExpired }) {
             <div hidden={view !== "ask"}>
               <AskPage
                 {...props}
-                onExplore={() => {
-                  setExploreTab("graph");
-                  navigate("explore");
-                }}
+                onExplore={() => navigate("graph")}
                 onData={() => navigate("data")}
               />
             </div>
           )}
           {view === "explore" && (
-            <>
-              <div className="workspace-tabs" aria-label="Evidence views">
-                <button
-                  aria-pressed={exploreTab === "decisions"}
-                  onClick={() => setExploreTab("decisions")}
-                >
-                  Decisions & history
-                </button>
-                <button
-                  aria-pressed={exploreTab === "graph"}
-                  onClick={() => setExploreTab("graph")}
-                >
-                  Knowledge graph
-                </button>
-              </div>
-              {exploreTab === "decisions" ? (
-                <DecisionsPage {...props} revision={revision} />
-              ) : (
-                <GraphPage {...props} />
-              )}
-            </>
+            <DecisionsPage {...props} revision={revision} />
           )}
+          {view === "graph" && <GraphPage {...props} />}
           {view === "data" && (
             <DataWorkspace
               user={user}

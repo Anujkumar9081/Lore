@@ -41,7 +41,8 @@ Open **http://127.0.0.1:8000**. For frontend development, keep the backend runni
 ### Test through the browser
 
 - **Ask a question:** choose a project and submit the prefilled example or your own question. Results have separate Answer, Evidence, and History views. Past dates and additional examples expand only when needed. Your answer stays available when you visit another section in the same session.
-- **Explore evidence:** switch between Decisions & history and the interactive Knowledge graph. Search, focus connections, drag, zoom, or pause the graph animation.
+- **Knowledge graph:** open the interactive graph directly from the menu. Search, focus connections, drag, zoom, or pause the graph animation.
+- **Explore evidence:** browse decisions, their history, and the sources that support them.
 - **Manage data:** see accessible record counts and source availability. Slack, GitHub, Google Docs, and live meeting integrations are explicitly shown as not connected. The How data gets here tab explains the import and retrieval flow.
 - **Manage data → Import records** (Admin): upload a workbook and review added, duplicate, or rejected rows. JSON ingestion is under Add records as JSON · advanced. Ownership changes are in a separate Ownership tab.
 - **Developer tools:** expand this menu for Agent context and API documentation. Agent accounts open directly into their scoped context view.

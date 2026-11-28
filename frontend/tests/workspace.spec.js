@@ -163,9 +163,6 @@ test("graph supports search, focus, zoom, dragging and motion controls", async (
 }) => {
   await login(page);
   await page
-    .getByRole("button", { name: "Explore evidence", exact: true })
-    .click();
-  await page
     .getByRole("button", { name: "Knowledge graph", exact: true })
     .click();
   await expect(page.locator(".explorer-node").first()).toBeVisible();
@@ -237,7 +234,7 @@ test("data guide explains imported sources and no live connectors", async ({
   ).toBeLessThanOrEqual(390);
 });
 
-test("three main tasks guide a user from question to evidence and sources", async ({
+test("navigation guides a user from question to evidence and sources", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1440, height: 1000 });
@@ -246,7 +243,7 @@ test("three main tasks guide a user from question to evidence and sources", asyn
     page
       .getByRole("navigation", { name: "Main navigation" })
       .getByRole("button"),
-  ).toHaveCount(3);
+  ).toHaveCount(4);
   await expect(page.getByLabel("As of")).not.toBeVisible();
   await page.screenshot({ path: "test-results/simple-home.png" });
   await page.getByRole("button", { name: "Ask Lore", exact: true }).click();
@@ -260,7 +257,7 @@ test("three main tasks guide a user from question to evidence and sources", asyn
     .getByRole("button", { name: "View current project graph", exact: true })
     .click();
   await expect(page.getByLabel("Authorized knowledge graph")).toBeVisible();
-  await expect(page).toHaveURL(/#explore$/);
+  await expect(page).toHaveURL(/#graph$/);
   await page.goBack();
   await expect(page.locator(".evidence-card").first()).toBeVisible();
   await page.getByRole("button", { name: "Manage data", exact: true }).click();
