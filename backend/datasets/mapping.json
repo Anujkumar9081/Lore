@@ -1,0 +1,12 @@
+{
+  "description": "Verified against the INNOVEDAM PS01 participant workbook. No answer keys or practice answers are used by ingestion.",
+  "sheets": {
+    "People": {"kind": "people", "required": ["person_id", "name", "team", "role"], "fields": {"id": "person_id", "name": "name", "team": "team", "role": "role"}},
+    "Projects": {"kind": "projects", "required": ["project_id", "project"], "fields": {"id": "project_id", "name": "project"}},
+    "Access_Rules": {"kind": "access", "required": ["viewer_role", "allowed_visibility"], "fields": {"role": "viewer_role", "visibility": "allowed_visibility"}},
+    "Documents": {"kind": "document", "required": ["doc_id", "project_id", "title", "status", "timestamp", "author_id", "visibility", "supersedes_doc", "body"], "fields": {"id": "doc_id", "project_id": "project_id", "title": "title", "status": "status", "timestamp": "timestamp", "author_id": "author_id", "visibility": "visibility", "supersedes_source_id": "supersedes_doc", "body": "body"}},
+    "Messages": {"kind": "message", "required": ["message_id", "project_id", "timestamp", "author_id", "channel", "visibility", "body"], "fields": {"id": "message_id", "project_id": "project_id", "timestamp": "timestamp", "author_id": "author_id", "channel": "channel", "visibility": "visibility", "body": "body"}},
+    "Tasks": {"kind": "task", "required": ["task_id", "project_id", "owner_id", "title", "status", "due_date", "source_doc", "visibility"], "fields": {"id": "task_id", "project_id": "project_id", "owner_id": "owner_id", "title": "title", "status": "status", "due_date": "due_date", "source_doc": "source_doc", "visibility": "visibility"}},
+    "Meetings": {"kind": "meeting", "required": ["meeting_id", "project_id", "timestamp", "chair_id", "visibility", "transcript_excerpt"], "fields": {"id": "meeting_id", "project_id": "project_id", "timestamp": "timestamp", "author_id": "chair_id", "visibility": "visibility", "body": "transcript_excerpt"}}
+  }
+}
