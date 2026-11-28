@@ -29,6 +29,7 @@ class Settings(BaseSettings):
     slack_client_secret: SecretStr = SecretStr("")
     slack_redirect_uri: str = ""
     slack_bot_token: SecretStr = SecretStr("")
+    local_answer_model: str = ""
 
     @model_validator(mode="after")
     def production_guards(self):

@@ -2,10 +2,14 @@ import Dashboard from "./Workspace";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   Bot,
+  ArrowUpRight,
   Check,
   Database,
+  FileText,
+  GitBranch,
   KeyRound,
   LoaderCircle,
+  MessageSquareText,
   ShieldCheck,
   UserRound,
 } from "lucide-react";
@@ -81,91 +85,43 @@ function Login({ onLogin, message }) {
     }
   }
   return (
-    <main className="login-page">
-      <section className="login-story">
-        <Logo light />
-        <div className="login-intro">
-          <span className="kicker">ORGANIZATIONAL MEMORY</span>
-          <h1>
-            There’s a story
-            <br />
-            behind every
-            <br />
-            <em>decision.</em>
-          </h1>
-          <p>
-            Find what was decided, why it changed,
-            <br className="desktop-only" /> and which evidence you can trust.
-          </p>
-        </div>
-        <div className="story-timeline">
-          <div>
-            <span className="story-dot" />
-            <div>
-              <span className="story-label">The first decision</span>
-              <strong>PostgreSQL for the pilot</strong>
-            </div>
+    <div className="login-page">
+      <header className="login-header">
+        <Logo />
+        <a href="/docs" target="_blank" rel="noreferrer">
+          API documentation <ArrowUpRight size={15} />
+        </a>
+      </header>
+      <main className="login-layout">
+        <section className="login-story" aria-labelledby="login-title">
+          <div className="login-intro">
+            <h1 id="login-title">The context behind the work.</h1>
+            <p>
+              Find decisions in Slack, GitHub, and project records. Follow the
+              evidence to see how they came together.
+            </p>
           </div>
-          <div>
-            <span className="story-dot active" />
-            <div>
-              <span className="story-label">The approved change</span>
-              <strong>CockroachDB for multiple regions</strong>
-            </div>
-            <Check size={17} />
+          <div className="login-diagram" aria-hidden="true">
+            <span className="diagram-node diagram-source">
+              <MessageSquareText size={26} />
+            </span>
+            <span className="diagram-node diagram-hub">
+              <GitBranch size={28} />
+            </span>
+            <span className="diagram-node diagram-record">
+              <FileText size={25} />
+            </span>
           </div>
-          <div>
-            <span className="story-dot hollow" />
-            <div>
-              <span className="story-label">The later suggestion</span>
-              <strong>A proposal. Not an approval.</strong>
-            </div>
-          </div>
-        </div>
-        <div className="login-story-footer">
-          A fictional example. Real evidence rules.<span>INNOVEDAM 2026</span>
-        </div>
-      </section>
-      <section className="login-form-side">
-        <div className="login-form-wrap">
-          <div className="mobile-brand">
-            <Logo />
-          </div>
-          <span className="eyebrow">YOUR LORE WORKSPACE</span>
-          <h2>Let’s find the context.</h2>
-          <p className="login-subtitle">
-            Start as Staff to ask questions. Choose Admin to import data.
-          </p>
-          <div className="account-grid">
-            {ACCOUNTS.filter((account) =>
-              ["Staff", "Admin"].includes(account.name),
-            ).map((account) => (
-              <button
-                key={account.username}
-                type="button"
-                disabled={busy}
-                className={`account-choice ${username === account.username ? "selected" : ""}`}
-                aria-pressed={username === account.username}
-                onClick={() => {
-                  setUsername(account.username);
-                  setPassword("ContextDemo!2026");
-                  setError("");
-                }}
-              >
-                <account.icon size={18} />
-                <span>
-                  <strong>{account.name}</strong>
-                  <small>{account.detail}</small>
-                </span>
-                {username === account.username && <Check size={14} />}
-              </button>
-            ))}
-          </div>
-          <details className="other-roles">
-            <summary>Test another access role</summary>{" "}
+        </section>
+        <section className="login-form-side">
+          <div className="login-form-wrap">
+            <h2>Open Lore</h2>
+            <p className="login-subtitle">
+              Start as Staff to ask questions. Choose Admin to import data.
+            </p>
             <div className="account-grid">
-              {ACCOUNTS.filter(
-                (account) => !["Staff", "Admin"].includes(account.name),
+              {ACCOUNTS.filter((account) =>
+                ["Staff", "Admin"].includes(account.name),
               ).map((account) => (
                 <button
                   key={account.username}
@@ -188,56 +144,76 @@ function Login({ onLogin, message }) {
                 </button>
               ))}
             </div>
-          </details>{" "}
-          <form onSubmit={submit} className="login-form">
-            <details className="custom-login">
-              <summary>Account credentials</summary>
-              <label className="field">
-                <span>Username</span>
-                <input
-                  name="username"
-                  autoComplete="username"
-                  required
-                  value={username}
-                  onChange={(e) => setUsername(e.target.value)}
-                />
-              </label>
-              <label className="field">
-                <span>Password</span>
-                <input
-                  name="password"
-                  type="password"
-                  autoComplete="current-password"
-                  required
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                />
-              </label>
-            </details>
-            <Notice>{error || message}</Notice>
-            <BusyButton busy={busy} type="submit">
-              {busy ? "Signing in…" : "Open workspace"}
-            </BusyButton>
-          </form>
-          <div className="demo-note">
-            <ShieldCheck size={17} />
-            <p>
-              These are fictional demo accounts. All use{" "}
-              <code>ContextDemo!2026</code>. Your role controls access to every
-              result.
-            </p>
+            <details className="other-roles">
+              <summary>Test another access role</summary>{" "}
+              <div className="account-grid">
+                {ACCOUNTS.filter(
+                  (account) => !["Staff", "Admin"].includes(account.name),
+                ).map((account) => (
+                  <button
+                    key={account.username}
+                    type="button"
+                    disabled={busy}
+                    className={`account-choice ${username === account.username ? "selected" : ""}`}
+                    aria-pressed={username === account.username}
+                    onClick={() => {
+                      setUsername(account.username);
+                      setPassword("ContextDemo!2026");
+                      setError("");
+                    }}
+                  >
+                    <account.icon size={18} />
+                    <span>
+                      <strong>{account.name}</strong>
+                      <small>{account.detail}</small>
+                    </span>
+                    {username === account.username && <Check size={14} />}
+                  </button>
+                ))}
+              </div>
+            </details>{" "}
+            <form onSubmit={submit} className="login-form">
+              <details className="custom-login">
+                <summary>Account credentials</summary>
+                <label className="field">
+                  <span>Username</span>
+                  <input
+                    name="username"
+                    autoComplete="username"
+                    required
+                    value={username}
+                    onChange={(e) => setUsername(e.target.value)}
+                  />
+                </label>
+                <label className="field">
+                  <span>Password</span>
+                  <input
+                    name="password"
+                    type="password"
+                    autoComplete="current-password"
+                    required
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                  />
+                </label>
+              </details>
+              <Notice>{error || message}</Notice>
+              <BusyButton busy={busy} type="submit">
+                {busy ? "Signing in…" : "Open workspace"}
+              </BusyButton>
+            </form>
+            <div className="demo-note">
+              <ShieldCheck size={17} />
+              <p>
+                These are fictional demo accounts. All use{" "}
+                <code>ContextDemo!2026</code>. Your role controls access to
+                every result.
+              </p>
+            </div>
           </div>
-          <a
-            className="subtle-link"
-            href="/docs"
-            target="_blank"
-            rel="noreferrer"
-          >
-            Open API documentation
-          </a>
-        </div>
-      </section>
-    </main>
+        </section>
+      </main>
+    </div>
   );
 }
 

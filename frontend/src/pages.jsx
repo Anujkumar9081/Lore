@@ -111,8 +111,11 @@ export function AskPage({
   setProject,
   onExplore,
   onData,
+  workbookOnly = false,
 }) {
-  const [question, setQuestion] = useState(SCENARIOS[0].question);
+  const [question, setQuestion] = useState(
+    SCENARIOS[workbookOnly ? 2 : 0].question,
+  );
   const [asOf, setAsOf] = useState("");
   const [filters, setFilters] = useState(false);
   const [tab, setTab] = useState("answer");
@@ -141,6 +144,7 @@ export function AskPage({
         question,
         project_id: project || null,
         as_of: asOfTimestamp(asOf),
+        ...(workbookOnly && { workbook_only: true }),
       },
     });
   }
@@ -149,7 +153,9 @@ export function AskPage({
       <div className="source-context">
         <FileText size={18} />
         <span>
-          Searching imported records.{" "}
+          {workbookOnly
+            ? "PS01_Missing_Context.xlsx · Synthetic participant data."
+            : "Searching imported records."}{" "}
           <button className="text-button" onClick={onData}>
             Where does this data come from?
           </button>
@@ -162,11 +168,14 @@ export function AskPage({
             value={project}
             onChange={(value) => edit(() => setProject(value))}
           />
-          <label className="question-label" htmlFor="question">
+          <label
+            className="question-label"
+            htmlFor={workbookOnly ? "workbook-question" : "question"}
+          >
             Your question
           </label>
           <textarea
-            id="question"
+            id={workbookOnly ? "workbook-question" : "question"}
             className="question-input"
             rows={3}
             value={question}
@@ -199,18 +208,20 @@ export function AskPage({
           )}
         </form>
       </section>
-      <details className="example-questions">
-        <summary>Try an example question</summary>
-        <div className="example-grid">
-          {SCENARIOS.map((s) => (
-            <button key={s.title} onClick={() => choose(s)}>
-              <strong>{s.title}</strong>
-              <span>{s.description}</span>
-            </button>
-          ))}
-        </div>
-        <p>Select an example, then click Ask Lore.</p>
-      </details>
+      {!workbookOnly && (
+        <details className="example-questions">
+          <summary>Try an example question</summary>
+          <div className="example-grid">
+            {SCENARIOS.map((s) => (
+              <button key={s.title} onClick={() => choose(s)}>
+                <strong>{s.title}</strong>
+                <span>{s.description}</span>
+              </button>
+            ))}
+          </div>
+          <p>Select an example, then click Ask Lore.</p>
+        </details>
+      )}
       <Notice>{result.error}</Notice>
       {result.busy && (
         <div className="loading-results" role="status">
@@ -747,49 +758,67 @@ export function ContextPage({ call, project, setProject, projects }) {
   );
 }
 
-export function GraphPage({ call, project, setProject, projects }) {
+export function GraphPage({
+  call,
+  project,
+  setProject,
+  projects,
+  focusId,
+  startInProject,
+  workbookOnly = false,
+}) {
+  const showSources = !startInProject;
+  const [focus, setFocus] = useState(focusId || "");
   const result = useRequest(call);
   const data = result.trace?.data;
+  const graphFilters = { limit: 80, workbook_only: workbookOnly || undefined };
+  const projectGraphPath = project
+    ? `/api/projects/${encodeURIComponent(project)}/graph`
+    : "/api/graph";
   async function load(e) {
     e?.preventDefault();
     await result.run(
-      project
-        ? `/api/projects/${encodeURIComponent(project)}/graph?limit=80`
-        : "/api/graph?limit=80",
+      showSources
+        ? `/api/graph/sources${queryString({ focus_id: focus, limit: 80 })}`
+        : projectGraphPath + queryString(graphFilters),
     );
   }
   useEffect(() => {
     load();
-  }, [project, call]);
+  }, [project, call, showSources, focus, workbookOnly]);
   return (
     <>
-      <div className="graph-explanation">
-        <h2>A map of the evidence.</h2>
-        <p>
-          Cards represent decisions, records, people, and reasons. Lines show
-          how they relate. Start with one decision, then select a connected card
-          to follow its story.
-        </p>
-      </div>
-      <form className="panel filter-panel graph-filter" onSubmit={load}>
-        <ProjectField
-          projects={projects}
-          value={project}
-          onChange={setProject}
-        />
-        <p className="muted">
-          Only records your account can access. Up to 80 nodes per load.
-        </p>
-        <BusyButton busy={result.busy} type="submit">
-          <GitBranch size={17} />
-          {result.busy ? "Loading graph…" : "Load graph"}
-        </BusyButton>
-      </form>
+      {showSources ? (
+        <div className="graph-explanation">
+          <p>
+            Browse imported GitHub records and Slack messages by repository or
+            channel. Direct references connect individual records.
+          </p>
+          {focus && (
+            <button className="button" onClick={() => setFocus("")}>
+              Show all imported sources
+            </button>
+          )}
+        </div>
+      ) : (
+        <form className="panel filter-panel graph-filter" onSubmit={load}>
+          <ProjectField
+            projects={projects}
+            value={project}
+            onChange={setProject}
+          />
+          <BusyButton busy={result.busy} type="submit">
+            <GitBranch size={17} />
+            {result.busy ? "Loading graph…" : "Load graph"}
+          </BusyButton>
+        </form>
+      )}
       <Notice>{result.error}</Notice>
       {data?.truncated && (
         <Notice tone="info">
-          This is part of a larger graph. Select a node and choose Explore
-          neighbors to load more nearby records.
+          {showSources
+            ? "Showing a limited set of records. Open the graph from an activity record to focus on its connections."
+            : "This is part of a larger graph. Choose Explore neighbors to load more nearby records."}
         </Notice>
       )}
       {data?.nodes.length ? (
@@ -804,18 +833,37 @@ export function GraphPage({ call, project, setProject, projects }) {
           <GraphExplorer
             key={result.trace.path + result.trace.elapsed}
             data={data}
-            onExplore={(id) =>
-              result.run(
-                `/api/graph/entity/${encodeURIComponent(id)}?depth=2&limit=80`,
-              )
+            initialNodeId={focus}
+            onExplore={
+              showSources
+                ? undefined
+                : (id) =>
+                    result.run(
+                      `/api/graph/entity/${encodeURIComponent(id)}${queryString(
+                        {
+                          ...graphFilters,
+                          depth: 2,
+                          project_id: workbookOnly ? project : undefined,
+                        },
+                      )}`,
+                    )
             }
           />
           <JsonInspector trace={result.trace} filename="lore-graph.json" />
         </>
       ) : (
+        data &&
         !result.busy && (
-          <Empty title="No accessible graph nodes">
-            Choose another project or account to explore its imported records.
+          <Empty
+            title={
+              showSources
+                ? "No imported records available to this account"
+                : "No accessible graph nodes"
+            }
+          >
+            {showSources
+              ? "Import records in Manage data, or switch to the account that imported them."
+              : "Choose another project or account to explore its imported records."}
           </Empty>
         )
       )}

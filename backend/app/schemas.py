@@ -45,6 +45,7 @@ class Query(StrictModel):
     topic: str | None = Field(default=None, max_length=250)
     as_of: str | None = None
     limit: int = Field(default=20, ge=1, le=100)
+    workbook_only: bool = False
 
     @field_validator("as_of")
     @classmethod

@@ -4,9 +4,10 @@ from neo4j import GraphDatabase, Query as CypherQuery
 from sqlalchemy import select, update
 from app.models import Employee, GraphEdge, GraphOutbox, Project, SourceRecord
 from app.schemas import GraphView
+from app.services.activity import discussion_links, origin
 from app.services.evidence import redact
 from app.services.extraction import topic_id
-from app.services.permissions import allowed_source_ids, authorized_sources
+from app.services.permissions import allowed_source_ids, authorized_sources, is_workbook_source
 from app.services.resolver import visible_decisions
 from app.timeutils import utcnow
 
@@ -36,6 +37,7 @@ RELATIONS = {
     "JUSTIFIED_BY",
     "CONSTRAINED_BY",
     "CONFLICTS_WITH",
+    "LINKS_TO",
 }
 
 
@@ -45,6 +47,10 @@ def graph_data(db, sources):
         s.id: {"id": s.id, "label": s.kind.title(), "name": redact(s.title), "source_ids": [s.id]}
         for s in sources.values()
     }
+    for sid, source in sources.items():
+        provider = origin(source).get("provider")
+        if provider in {"Slack", "GitHub"}:
+            nodes[sid]["provider"] = provider
     pids = {s.project_id for s in sources.values()}
     for project in db.scalars(select(Project).where(Project.id.in_(pids))):
         nodes[project.id] = {
@@ -110,6 +116,7 @@ def graph_data(db, sources):
                         "source_ids": d.source_ids,
                     }
                 )
+    edges.extend(discussion_links(sources))
     return list(nodes.values()), edges
 
 
@@ -232,10 +239,45 @@ def drain_outbox(db, store, batch_size=200):
     return {"synced": 0 if error else len(pending), "mode": "neo4j", "error": error}
 
 
-def graph_view(db, user, store, project_id=None, entity_id=None, depth=2, limit=100, as_of=None):
+def graph_view(
+    db,
+    user,
+    store,
+    project_id=None,
+    entity_id=None,
+    depth=2,
+    limit=100,
+    as_of=None,
+    linked_only=False,
+    focus_id=None,
+    workbook_only=False,
+):
     sources = {s.id: s for s in authorized_sources(db, user, as_of, project_id)}
+    if workbook_only:
+        sources = {sid: source for sid, source in sources.items() if is_workbook_source(source)}
     nodes, edges = graph_data(db, sources)
     storage = "postgres_projection"
+    if linked_only:
+        # Derive from authorized records so cross-project links work even before Neo4j catches up.
+        links = [edge for edge in edges if edge["relation"] == "LINKS_TO"]
+        if focus_id:
+            links = [edge for edge in links if focus_id in (edge["source"], edge["target"])]
+        selected = set()
+        shown = []
+        for edge in links:
+            endpoints = {edge["source"], edge["target"]}
+            if len(selected | endpoints) <= limit and len(shown) < limit * 5:
+                selected |= endpoints
+                shown.append(edge)
+        final = allowed_source_ids(db, user, as_of, project_id)
+        shown = [edge for edge in shown if set(edge["source_ids"]) <= final]
+        selected = {sid for edge in shown for sid in edge["source_ids"]}
+        return GraphView(
+            nodes=[n for n in nodes if n["id"] in selected],
+            edges=shown,
+            truncated=len(shown) < len(links),
+            storage=storage,
+        )
     if entity_id:
         node_ids = {n["id"] for n in nodes}
         if entity_id not in node_ids:

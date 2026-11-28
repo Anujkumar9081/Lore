@@ -16,9 +16,9 @@ import {
 } from "lucide-react";
 import { dateLabel, downloadJson } from "./api";
 
-export function Logo({ light = false }) {
+export function Logo() {
   return (
-    <div className={`brand ${light ? "brand-light" : ""}`}>
+    <div className="brand">
       <img src="/assets/lore.svg" alt="" />
       <span>
         lore<span className="brand-period">.</span>

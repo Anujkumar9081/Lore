@@ -6,7 +6,7 @@ from app.services.authority import authority
 from app.services.conflicts import detect_conflicts
 from app.services.evidence import evidence_view, redact, supporting_sources, supports
 from app.services.extraction import topic_id
-from app.services.permissions import allowed_source_ids, authorized_sources
+from app.services.permissions import allowed_source_ids, authorized_sources, is_workbook_source
 from app.services.retrieval import interpret, rank_sources, relevant_topics
 from app.services.temporal import resolve_timeline
 from app.timeutils import instant, iso, utcnow
@@ -126,6 +126,8 @@ def resolve(db, user, query, graph_store=None):
         for s in authorized_sources(db, user, project_id=query.project_id):
             if s.kind == "task" and s.timestamp is None:
                 sources[s.id] = s
+    if query.workbook_only:
+        sources = {sid: source for sid, source in sources.items() if is_workbook_source(source)}
     if not sources:
         return KnowledgeResponse(
             answer="No accessible evidence is available for this request.",
@@ -234,12 +236,12 @@ def resolve(db, user, query, graph_store=None):
         uncertainty.append(
             "Approval, effective date, or supporting evidence is missing, expired, or revoked."
         )
-        imported = {
+        fallback_sources = sources if query.workbook_only else {
             sid: source
             for sid, source in sources.items()
             if (source.raw.get("original") or {}).get("provider") in {"GitHub", "Slack"}
         }
-        matches = rank_sources(db, query.question, imported, query.limit)
+        matches = rank_sources(db, query.question, fallback_sources, query.limit)
         if matches:
             cited_ids.update(source.id for source in matches)
             status = ResolutionStatus.PARTIALLY_SUPPORTED

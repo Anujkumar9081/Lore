@@ -8,6 +8,7 @@ import os
 import logging
 import json
 from urllib.parse import quote
+from typing import Literal
 import httpx
 from mcp.server.fastmcp import FastMCP
 from app.timeutils import instant
@@ -46,6 +47,14 @@ async def get_organizational_context(
         "/api/context/retrieve",
         json={"task": task, "project_id": project_id, "as_of": as_of, "context_limit": context_limit},
     )
+
+
+@mcp.tool()
+async def get_source_context(
+    provider: Literal["Slack", "GitHub"], task: str, source: str | None = None
+) -> dict:
+    """Retrieve relevant imported records for a task from one provider and optionally one channel or repository."""
+    return await api("POST", f"/api/activity/{provider}/context", json={"task": task, "source": source})
 
 
 @mcp.tool()

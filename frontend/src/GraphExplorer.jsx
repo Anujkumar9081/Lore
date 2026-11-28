@@ -10,20 +10,24 @@ import {
 } from "lucide-react";
 
 const COLORS = {
-  Project: "#155d50",
-  Decision: "#167357",
-  Proposal: "#a87519",
-  DecisionTopic: "#526ca2",
-  Employee: "#835fa8",
-  Document: "#347c96",
-  Message: "#347c96",
-  Meeting: "#347c96",
-  Task: "#347c96",
-  Reason: "#99613b",
-  Constraint: "#99613b",
+  Project: "#e9e5dc",
+  Repository: "#a5b6ff",
+  Channel: "#c7afea",
+  Decision: "#9cccb1",
+  Proposal: "#e5c18d",
+  DecisionTopic: "#a5b6ff",
+  Employee: "#c7afea",
+  Document: "#96c8dc",
+  Message: "#96c8dc",
+  Meeting: "#96c8dc",
+  Task: "#96c8dc",
+  Reason: "#e5c18d",
+  Constraint: "#e5c18d",
 };
 const RELATIONS = {
   RELATED_TO: "relates to",
+  LINKS_TO: "links directly to",
+  IMPORTED_FROM: "was imported from",
   AUTHORED_BY: "was written by",
   SUPPORTED_BY: "is supported by",
   ASSIGNED_TO: "is assigned to",
@@ -36,6 +40,8 @@ const RELATIONS = {
   CONSTRAINED_BY: "must respect",
 };
 const TYPES = {
+  Repository: "An imported GitHub repository.",
+  Channel: "An imported Slack channel.",
   Decision:
     "A decision extracted from source records. Its current approval status is shown in Decisions.",
   Proposal: "A suggestion that has not established an approved decision.",
@@ -50,10 +56,18 @@ const TYPES = {
   Task: "An imported responsibility or follow-up task.",
 };
 const defaultId = (data) =>
-  (data.nodes.find((n) => n.label === "Decision") || data.nodes[0])?.id;
+  (
+    data.nodes.find((n) =>
+      ["Decision", "Repository", "Channel"].includes(n.label),
+    ) || data.nodes[0]
+  )?.id;
 
-export default function GraphExplorer({ data, onExplore }) {
-  const [selectedId, setSelectedId] = useState(() => defaultId(data));
+export default function GraphExplorer({ data, onExplore, initialNodeId }) {
+  const [selectedId, setSelectedId] = useState(() =>
+    data.nodes.some((node) => node.id === initialNodeId)
+      ? initialNodeId
+      : defaultId(data),
+  );
   const [focus, setFocus] = useState(true);
   const [search, setSearch] = useState("");
   const [motion, setMotion] = useState(
@@ -261,7 +275,7 @@ export default function GraphExplorer({ data, onExplore }) {
                 markerHeight="5"
                 orient="auto-start-reverse"
               >
-                <path d="M0 0 L10 5 L0 10Z" fill="#72a99a" />
+                <path d="M0 0 L10 5 L0 10Z" fill="#7e8ea7" />
               </marker>
             </defs>
             <g
@@ -294,7 +308,9 @@ export default function GraphExplorer({ data, onExplore }) {
                     className={`explorer-edge ${motion && active ? "flowing" : ""}`}
                     opacity={active ? 1 : 0.3}
                   >
-                    <title>{RELATIONS[e.relation] || e.relation}</title>
+                    <title>
+                      {e.explanation || RELATIONS[e.relation] || e.relation}
+                    </title>
                   </line>
                 );
               })}
@@ -356,17 +372,33 @@ export default function GraphExplorer({ data, onExplore }) {
         >
           {selected && (
             <>
-              <span className="eyebrow">{selected.label}</span>
+              <span className="eyebrow">
+                {selected.provider || selected.label}
+              </span>
               <h2>{selected.name}</h2>
               <p>
-                {TYPES[selected.label] ||
-                  "A connection extracted from accessible records."}
+                {["Document", "Message"].includes(selected.label) &&
+                selected.provider
+                  ? `A record imported from ${selected.provider}.`
+                  : TYPES[selected.label] ||
+                    "A connection extracted from accessible records."}
               </p>
-              <code>{selected.id}</code>
+              {selected.url && (
+                <p>
+                  <a href={selected.url} target="_blank" rel="noreferrer">
+                    Open on GitHub
+                  </a>
+                </p>
+              )}
+              {!["Repository", "Channel"].includes(selected.label) && (
+                <code>{selected.id}</code>
+              )}
               <h3>Connected to this</h3>
-              <p className="small muted">
-                Each sentence follows the direction of the stored relationship.
-              </p>
+              {related.length === 0 && (
+                <p className="small muted">
+                  No verified relationships for this record in this view.
+                </p>
+              )}
               <div className="relationship-list">
                 {related.map((e) => {
                   const source = data.nodes.find((n) => n.id === e.source),
@@ -381,6 +413,7 @@ export default function GraphExplorer({ data, onExplore }) {
                             e.relation.toLowerCase().replaceAll("_", " ")}
                         </span>
                         <strong>{target?.name}</strong>
+                        {e.explanation && <small>{e.explanation}</small>}
                       </button>
                     )
                   );
@@ -392,10 +425,15 @@ export default function GraphExplorer({ data, onExplore }) {
                   <span key={id}>{id}</span>
                 ))}
               </div>
-              <button className="button" onClick={() => onExplore(selected.id)}>
-                <GitBranch size={16} />
-                Explore neighbors
-              </button>
+              {onExplore && (
+                <button
+                  className="button"
+                  onClick={() => onExplore(selected.id)}
+                >
+                  <GitBranch size={16} />
+                  Explore neighbors
+                </button>
+              )}
             </>
           )}
         </aside>

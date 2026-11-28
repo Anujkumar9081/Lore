@@ -32,6 +32,8 @@ from app.schemas import (
     StrictModel,
 )
 from app.security import authenticate, issue_token, require_admin, require_scope, token_user
+from app.services.activity import Provider, activity, import_catalog, origin, source_relationship_graph
+from app.services.answers import answer_question
 from app.services.connections import (
     build_record,
     github_records,
@@ -47,7 +49,7 @@ from app.services.evidence import evidence_view
 from app.services.graph import drain_outbox, graph_view
 from app.services.ingestion import import_records, import_workbook
 from app.services.ownership import orphaned, reassign
-from app.services.permissions import authorized_sources
+from app.services.permissions import authorized_sources, is_workbook_source
 from app.services.resolver import decision_views, resolve, visible_decisions
 from app.timeutils import instant, iso, utcnow
 
@@ -381,10 +383,11 @@ def retry_graph(request: Request, user=Depends(admin), db=Depends(database)):
 def projects(
     offset: int = Param(0, ge=0),
     limit: int = Param(50, ge=1, le=100),
+    workbook_only: bool = False,
     user=Depends(reader),
     db=Depends(database),
 ):
-    ids = {s.project_id for s in authorized_sources(db, user)}
+    ids = {s.project_id for s in authorized_sources(db, user) if not workbook_only or is_workbook_source(s)}
     rows = [
         {"project_id": p.id, "name": p.name}
         for p in db.scalars(
@@ -485,11 +488,34 @@ def conflicts(
 def graph(
     request: Request,
     project_id: str | None = None,
+    linked_only: bool = False,
+    workbook_only: bool = False,
+    focus_id: str | None = Param(default=None, max_length=200),
     limit: int = Param(100, ge=1, le=500),
     user=Depends(reader),
     db=Depends(database),
 ):
-    return graph_view(db, user, request.app.state.graph, project_id=project_id, limit=limit)
+    return graph_view(
+        db,
+        user,
+        request.app.state.graph,
+        project_id=project_id,
+        limit=limit,
+        linked_only=linked_only,
+        focus_id=focus_id,
+        workbook_only=workbook_only,
+    )
+
+
+@router.get("/api/graph/sources", response_model=GraphView, tags=["graph"])
+def source_graph(
+    project_id: str | None = None,
+    focus_id: str | None = Param(default=None, max_length=200),
+    limit: int = Param(80, ge=2, le=500),
+    user=Depends(reader),
+    db=Depends(database),
+):
+    return source_relationship_graph(db, user, project_id=project_id, focus_id=focus_id, limit=limit)
 
 
 @router.get("/api/graph/entity/{entity_id}", response_model=GraphView, tags=["graph"])
@@ -498,10 +524,15 @@ def entity(
     request: Request,
     depth: int = Param(2, ge=1, le=3),
     limit: int = Param(100, ge=1, le=500),
+    project_id: str | None = None,
+    workbook_only: bool = False,
     user=Depends(reader),
     db=Depends(database),
 ):
-    result = graph_view(db, user, request.app.state.graph, entity_id=entity_id, depth=depth, limit=limit)
+    result = graph_view(
+        db, user, request.app.state.graph, entity_id=entity_id, depth=depth, limit=limit,
+        project_id=project_id, workbook_only=workbook_only,
+    )
     if not result.nodes:
         raise HTTPException(404, "Resource not found")
     return result
@@ -512,10 +543,183 @@ def project_graph(
     project_id: str,
     request: Request,
     limit: int = Param(100, ge=1, le=500),
+    workbook_only: bool = False,
     user=Depends(reader),
     db=Depends(database),
 ):
-    return graph_view(db, user, request.app.state.graph, project_id=project_id, limit=limit)
+    return graph_view(
+        db, user, request.app.state.graph, project_id=project_id, limit=limit, workbook_only=workbook_only
+    )
+
+
+class SourceContext(StrictModel):
+    task: str = Field(min_length=2, max_length=4000)
+    source: str | None = Field(default=None, max_length=300)
+
+
+@router.get("/api/activity", tags=["activity"])
+def imported_sources(user=Depends(history_reader), db=Depends(database)):
+    return {"sources": import_catalog(db, user)}
+
+
+@router.get("/api/activity/{provider}", tags=["activity"])
+def provider_activity(
+    provider: Provider,
+    source: str | None = Param(default=None, max_length=300),
+    user=Depends(history_reader),
+    db=Depends(database),
+):
+    return activity(db, user, provider, source_name=source)
+
+
+@router.post("/api/activity/{provider}/context", tags=["activity"])
+def provider_context(
+    provider: Provider, body: SourceContext, user=Depends(context_reader), db=Depends(database)
+):
+    return activity(db, user, provider, query=body.task, source_name=body.source, limit=8)
+
+
+@router.post("/api/activity/{provider}/answer", tags=["activity"])
+def provider_answer(
+    provider: Provider, body: SourceContext, request: Request, user=Depends(reader), db=Depends(database)
+):
+    return answer_question(db, user, provider, body.source, body.task, request.app.state.settings.local_answer_model)
+
+
+class AgentSourceAccess(StrictModel):
+    provider: Provider
+    source: str = Field(min_length=1, max_length=300)
+    agent_id: str = Field(min_length=1, max_length=160)
+    grant: bool
+
+
+class StaffSourceAccess(StrictModel):
+    provider: Provider
+    source: str = Field(min_length=1, max_length=300)
+    user_id: str = Field(min_length=1, max_length=160)
+    grant: bool
+
+
+@router.get("/api/source-agents", tags=["activity"])
+def source_agents(user=Depends(admin), db=Depends(database)):
+    agents = db.scalars(
+        select(models.User).where(models.User.is_agent.is_(True), models.User.active.is_(True))
+    )
+    return {
+        "agents": [
+            {"id": agent.id, "name": agent.username, "projects": agent.project_ids}
+            for agent in agents
+            if agent.project_ids and "context:read" in agent.scopes and agent.viewer_role != "External"
+        ]
+    }
+
+
+@router.post("/api/source-agents/access", tags=["activity"])
+def set_source_agent_access(body: AgentSourceAccess, user=Depends(admin), db=Depends(database)):
+    agent = db.get(models.User, body.agent_id)
+    if not agent or not agent.is_agent:
+        raise HTTPException(404, "Agent account not found")
+    if body.grant and (not agent.active or "context:read" not in agent.scopes or not agent.project_ids):
+        raise HTTPException(422, "Use an active agent account with a project scope and context access.")
+    if body.grant and not db.scalar(
+        select(models.AccessPolicy.id).where(
+            models.AccessPolicy.role == agent.viewer_role,
+            models.AccessPolicy.visibility.in_(["Internal", "Restricted"]),
+        )
+    ):
+        raise HTTPException(422, "The agent’s role does not permit access to imported sources.")
+    return update_import_access(db, user, agent, body, "activity.agent_access")
+
+
+def staff_can_receive_import(db, account):
+    return (
+        account.active
+        and not account.is_agent
+        and "knowledge:read" in account.scopes
+        and db.scalar(
+            select(models.AccessPolicy.id).where(
+                models.AccessPolicy.role == account.viewer_role,
+                models.AccessPolicy.visibility == "Internal",
+            )
+        ) is not None
+    )
+
+
+@router.get("/api/source-staff", tags=["activity"])
+def source_staff(user=Depends(admin), db=Depends(database)):
+    accounts = db.scalars(
+        select(models.User)
+        .where(models.User.id != user.id, models.User.is_agent.is_(False), models.User.active.is_(True))
+        .order_by(models.User.username)
+    )
+    return {"accounts": [
+        {"id": account.id, "name": account.username}
+        for account in accounts
+        if staff_can_receive_import(db, account)
+    ]}
+
+
+@router.post("/api/source-staff/access", tags=["activity"])
+def set_source_staff_access(body: StaffSourceAccess, user=Depends(admin), db=Depends(database)):
+    account = db.get(models.User, body.user_id)
+    if not account or account.is_agent or account.id == user.id:
+        raise HTTPException(404, "Staff account not found")
+    if body.grant and not staff_can_receive_import(db, account):
+        raise HTTPException(422, "Choose an active account whose role can read internal records.")
+    return update_import_access(db, user, account, body, "activity.staff_access")
+
+
+def update_import_access(db, user, recipient, body, action):
+    owned = [
+        source
+        for source in authorized_sources(db, user)
+        if source.id.startswith(body.provider.upper() + "-")
+        and source.visibility == "Restricted"
+        and origin(source).get("provider") == body.provider
+        and origin(source).get("source") == body.source
+        and (source.raw.get("_input") or {}).get("allowed_user_ids") == [user.id]
+        and source.allowed_user_ids is not None
+    ]
+    records = [
+        source for source in owned
+        if not body.grant or recipient.project_ids is None or source.project_id in recipient.project_ids
+    ]
+    if not records:
+        raise HTTPException(422, "No records you imported for this source are available to share with this account.")
+    if db.bind.dialect.name == "postgresql":
+        records = list(
+            db.scalars(
+                select(models.SourceRecord)
+                .where(models.SourceRecord.id.in_([source.id for source in records]))
+                .order_by(models.SourceRecord.id)
+                .with_for_update()
+                .execution_options(populate_existing=True)
+            )
+        )
+    changed = 0
+    for source in records:
+        if source.allowed_user_ids is None or user.id not in source.allowed_user_ids:
+            continue
+        acl = set(source.allowed_user_ids)
+        updated = acl | {recipient.id} if body.grant else acl - {recipient.id}
+        if updated != acl:
+            source.allowed_user_ids = sorted(updated)
+            changed += 1
+    db.add(
+        models.AuditLog(
+            actor_id=user.id,
+            action=action,
+            target_id=recipient.id,
+            details={
+                "provider": body.provider,
+                "source": body.source,
+                "grant": body.grant,
+                "changed": changed,
+            },
+        )
+    )
+    db.commit()
+    return {"records": len(records), "changed": changed, "grant": body.grant}
 
 
 @router.post("/api/context/retrieve", response_model=ContextPacket, tags=["agent context"])

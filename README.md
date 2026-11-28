@@ -40,14 +40,23 @@ Open **http://127.0.0.1:8000**. For frontend development, keep the backend runni
 
 ### Test through the browser
 
-- **Ask a question:** choose a project and submit the prefilled example or your own question. Results have separate Answer, Evidence, and History views. Past dates and additional examples expand only when needed. Your answer stays available when you visit another section in the same session.
-- **Knowledge graph:** open the interactive graph directly from the menu. Search, focus connections, drag, zoom, or pause the graph animation.
-- **Explore evidence:** browse decisions, their history, and the sources that support them.
-- **Manage data:** see where records come from. Admins can open **Connections** to import recent Slack messages and GitHub issues and pull requests. Google Docs and live meetings are listed separately.
-- **Manage data → Import records** (Admin): upload a workbook and review added, duplicate, or rejected rows. JSON ingestion is under Add records as JSON · advanced. Ownership changes are in a separate Ownership tab.
-- **Developer tools:** expand this menu for Agent context and API documentation. Agent accounts open directly into their scoped context view.
+- **Ask a question** offers **Slack & GitHub** for the latest saved imports and **Sample data** for the official PS-01 synthetic dataset. Workbook answers use the workbook's records, decision history, and permissions. The additional payment demo remains under **More tools → Workbook questions**.
+- **Slack** and **GitHub** each show recent imports for that source. Select a channel or repository and use **Get agent context** to find records for a task.
+- **Knowledge graph** offers **Slack & GitHub** for connections between imported records and **Sample data** for the decisions, people, and evidence of a PS-01 project. Select a node to follow its relationships. Open the workbook graph from a workbook answer to keep the same project selected.
+- **Manage data** contains connection setup, workbook imports, and ownership controls. **More tools** contains general questions, decisions and history, and the existing decision context workflow.
 
 Use **Inspect API response** to copy or download the actual JSON. Dates in the UI use IST. The account control signs out so you can compare roles; prior results are cleared when you switch accounts. Agent accounts see the context screen only.
+
+### Answers from imported sources
+
+**Ask a question** searches the selected channel or repository and follows verified links
+in the knowledge graph. Open a numbered citation to read the evidence behind the answer.
+
+For model-written answers when running Lore directly on the same machine as Ollama,
+start Ollama with [cloud features disabled](https://docs.ollama.com/faq#how-do-i-disable-ollamas-cloud-features),
+install a local model, and set `LOCAL_ANSWER_MODEL` in `backend/.env` to that model's name.
+Restart Lore to apply the setting. Lore uses a cited evidence summary when the model is
+unconfigured or unavailable.
 
 ### Connect Slack and GitHub
 
@@ -77,11 +86,13 @@ provision a dedicated Admin, and run the app behind HTTPS.
 
 After an import, check the added, duplicate, and rejected counts. Open **Knowledge graph**
 for the destination project or ask a question and open **Evidence**. Imported records
-are Restricted and only visible to the importing account. Lore does not mirror Slack or
-GitHub memberships. Records are imported as evidence without approval authority.
+are Restricted and start with access for the importing account. To grant access to
+current records, open **Slack** or **GitHub**, select the source, and use **Share with staff**
+to choose an account. Lore does not mirror Slack or GitHub memberships. Records are
+imported as evidence without approval authority.
 Imports are bounded snapshots of up to 15 results per API feed. They do not backfill
 threads, comments, files, or deleted content, and disconnecting leaves existing imports in Lore.
-Run another import to add newer snapshots. An unchanged snapshot is a duplicate.
+Run another import to add newer snapshots. An unchanged snapshot is a duplicate. The MCP tool `get_source_context` accepts a provider, task, and optional channel or repository label. It uses the agent account’s existing record permissions. In **Agent context**, an importer can grant or revoke a named agent’s access to the current records from one source. The agent must be scoped to the destination project. A grant does not automatically share later imports.
 
 ### Move an existing local workspace to PostgreSQL and Neo4j
 
@@ -343,7 +354,7 @@ Production settings require `ENVIRONMENT=production`, `DEMO_MODE=false`, Postgre
 
 Known boundaries:
 
-- Deterministic patterns cover the supplied workbook and typed incremental records, not arbitrary enterprise language. No LLM or full NER pipeline is claimed.
+- Workbook decision extraction uses deterministic patterns for the supplied dataset and typed incremental records. Slack and GitHub answers can use a separately configured local model.
 - Optional Sentence Transformers support uses a pre-cached local 384-dimensional model. Install `requirements-embeddings.txt`, cache the configured model, and enable `EMBEDDINGS_ENABLED`; unavailable models fall back to keyword and metadata matching. Semantic retrieval was not benchmarked in this run.
 - Graph synchronization is eventual. PostgreSQL and Neo4j cannot share one transaction. The outbox, retries, readiness signal, and reauthorization make this explicit.
 - Current ACLs govern historical access. Identity activity is a current operational state; historical employee activity is not reconstructed. Ownership changes do preserve the prior owner through the audit trail.

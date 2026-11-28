@@ -7,7 +7,8 @@ export default function Connections({
   project,
   setProject,
   onUpdated,
-  onAsk,
+  onImported,
+  onlyProvider,
 }) {
   const [slack, setSlack] = useState(null);
   const [repo, setRepo] = useState("");
@@ -117,10 +118,10 @@ export default function Connections({
                 className="button"
                 onClick={() => {
                   setProject(job.project);
-                  onAsk();
+                  onImported(provider);
                 }}
               >
-                Ask about imported records
+                View imported activity
               </button>
             )}
           </div>
@@ -134,9 +135,9 @@ export default function Connections({
       <div className="panel padded-panel">
         <h2>Choose where records go</h2>
         <p>
-          Imports copy a batch of recent records into this project. Only your
-          Lore account can read the imported records. Use a test channel or
-          repository to start.
+          Imports copy a batch of recent records into this project. Access starts
+          with your Lore account. You can share selected imports from the Slack or
+          GitHub page.
         </p>
         <ProjectField
           projects={projects}
@@ -144,140 +145,146 @@ export default function Connections({
           onChange={setProject}
         />
       </div>
-      <section className="panel padded-panel">
-        <h2>GitHub</h2>
-        <p>
-          Import recent issue and pull request descriptions from an organization
-          or personal repository. Public repositories need only the URL. If
-          there are no discussions, Lore tries the public README.
-        </p>
-        <form onSubmit={(e) => importSource(e, "github", { url: repo, token })}>
-          <label className="field">
-            <span>Repository URL</span>
-            <input
-              type="url"
-              placeholder="https://github.com/organization/repository"
-              value={repo}
-              onChange={(e) => setRepo(e.target.value)}
-              required
-              maxLength={350}
-            />
-          </label>
-          <details>
-            <summary>Authorization for a private repository</summary>
-            <p>
-              Use a fine-grained token for the selected repository with
-              read-only Issues and Pull requests permissions. Lore uses it for
-              this request only.
-            </p>
+      {onlyProvider !== "slack" && (
+        <section className="panel padded-panel">
+          <h2>GitHub</h2>
+          <p>
+            Import recent issue and pull request descriptions from an
+            organization or personal repository. Public repositories need only
+            the URL. If there are no discussions, Lore tries the public README.
+          </p>
+          <form
+            onSubmit={(e) => importSource(e, "github", { url: repo, token })}
+          >
             <label className="field">
-              <span>GitHub token</span>
+              <span>Repository URL</span>
               <input
-                type="password"
-                value={token}
-                onChange={(e) => setToken(e.target.value)}
-                autoComplete="off"
-                maxLength={500}
+                type="url"
+                placeholder="https://github.com/organization/repository"
+                value={repo}
+                onChange={(e) => setRepo(e.target.value)}
+                required
+                maxLength={350}
               />
             </label>
-          </details>
-          <BusyButton
-            type="submit"
-            busy={busy === "github"}
-            disabled={Boolean(busy) || !project}
-          >
-            {busy === "github"
-              ? "Importing from GitHub…"
-              : "Import GitHub records"}
-          </BusyButton>
-          {feedback("github")}
-        </form>
-      </section>
-      <section className="panel padded-panel">
-        <h2>Slack</h2>
-        <p>
-          Authorize Lore in Slack, invite its bot to the channel, then import
-          recent messages using the channel ID.
-        </p>
-        <p role="status">
-          {!slack
-            ? "Checking Slack setup…"
-            : slack.workspace
-              ? `Connected to ${slack.workspace}`
-              : slack.bot_configured
-                ? "Local bot token configured"
-                : "Slack authorization needed"}
-        </p>
-        {slack?.oauth_configured && (
-          <div className="connection-actions">
-            <button
-              className="button"
-              onClick={authorize}
-              disabled={Boolean(busy)}
+            <details>
+              <summary>Authorization for a private repository</summary>
+              <p>
+                Use a fine-grained token for the selected repository with
+                read-only Issues and Pull requests permissions. Lore uses it for
+                this request only.
+              </p>
+              <label className="field">
+                <span>GitHub token</span>
+                <input
+                  type="password"
+                  value={token}
+                  onChange={(e) => setToken(e.target.value)}
+                  autoComplete="off"
+                  maxLength={500}
+                />
+              </label>
+            </details>
+            <BusyButton
+              type="submit"
+              busy={busy === "github"}
+              disabled={Boolean(busy) || !project}
             >
-              Connect Slack
-            </button>
-            <button
-              className="button"
-              onClick={() => perform("status", () => checkSlack())}
-              disabled={Boolean(busy)}
-            >
-              Check Slack connection
-            </button>
-            {slack.workspace && (
+              {busy === "github"
+                ? "Importing from GitHub…"
+                : "Import GitHub records"}
+            </BusyButton>
+            {feedback("github")}
+          </form>
+        </section>
+      )}
+      {onlyProvider !== "github" && (
+        <section className="panel padded-panel">
+          <h2>Slack</h2>
+          <p>
+            Authorize Lore in Slack, invite its bot to the channel, then import
+            recent messages using the channel ID.
+          </p>
+          <p role="status">
+            {!slack
+              ? "Checking Slack setup…"
+              : slack.workspace
+                ? `Connected to ${slack.workspace}`
+                : slack.bot_configured
+                  ? "Local bot token configured"
+                  : "Slack authorization needed"}
+          </p>
+          {slack?.oauth_configured && (
+            <div className="connection-actions">
               <button
                 className="button"
+                onClick={authorize}
                 disabled={Boolean(busy)}
-                onClick={() =>
-                  perform("disconnect", async () => {
-                    await call("/api/connections/slack/disconnect", {
-                      method: "POST",
-                    });
-                    await checkSlack();
-                  })
-                }
               >
-                Disconnect Slack session
+                Connect Slack
               </button>
-            )}
-          </div>
-        )}
-        {!slack?.oauth_configured && (
-          <p>
-            To enable Connect Slack, configure a Slack app with an HTTPS
-            callback. For localhost, set a Slack bot token in the backend.{" "}
-            <a href="/docs#/connections" target="_blank" rel="noreferrer">
-              Connection API
-            </a>
-          </p>
-        )}
-        <form onSubmit={(e) => importSource(e, "slack", { channel })}>
-          <label className="field">
-            <span>Slack channel ID</span>
-            <input
-              value={channel}
-              onChange={(e) => setChannel(e.target.value)}
-              placeholder="C0123456789"
-              maxLength={32}
-              required
-            />
-          </label>
-          <BusyButton
-            type="submit"
-            busy={busy === "slack"}
-            disabled={
-              Boolean(busy) ||
-              !project ||
-              !(slack?.workspace || slack?.bot_configured)
-            }
-          >
-            {busy === "slack"
-              ? "Importing from Slack…"
-              : "Import Slack messages"}
-          </BusyButton>
-          {feedback("slack")}
-        </form>
-      </section>
+              <button
+                className="button"
+                onClick={() => perform("status", () => checkSlack())}
+                disabled={Boolean(busy)}
+              >
+                Check Slack connection
+              </button>
+              {slack.workspace && (
+                <button
+                  className="button"
+                  disabled={Boolean(busy)}
+                  onClick={() =>
+                    perform("disconnect", async () => {
+                      await call("/api/connections/slack/disconnect", {
+                        method: "POST",
+                      });
+                      await checkSlack();
+                    })
+                  }
+                >
+                  Disconnect Slack session
+                </button>
+              )}
+            </div>
+          )}
+          {!slack?.oauth_configured && (
+            <p>
+              To enable Connect Slack, configure a Slack app with an HTTPS
+              callback. For localhost, set a Slack bot token in the backend.{" "}
+              <a href="/docs#/connections" target="_blank" rel="noreferrer">
+                Connection API
+              </a>
+            </p>
+          )}
+          <form onSubmit={(e) => importSource(e, "slack", { channel })}>
+            <label className="field">
+              <span>Slack channel ID</span>
+              <input
+                value={channel}
+                onChange={(e) => setChannel(e.target.value)}
+                placeholder="C0123456789"
+                maxLength={32}
+                required
+              />
+            </label>
+            <BusyButton
+              type="submit"
+              busy={busy === "slack"}
+              disabled={
+                Boolean(busy) ||
+                !project ||
+                !(slack?.workspace || slack?.bot_configured)
+              }
+            >
+              {busy === "slack"
+                ? "Importing from Slack…"
+                : "Import Slack messages"}
+            </BusyButton>
+            {feedback("slack")}
+          </form>
+        </section>
+      )}
       <p className="muted">
         Imports are snapshots. Run another import to copy newer records.
         Disconnecting Slack ends the session. Existing imports remain in Lore.

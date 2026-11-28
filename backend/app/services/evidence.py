@@ -21,10 +21,13 @@ def supports(decision, source):
     return bool(decision.selected_value and decision.selected_value.casefold() in source.body.casefold())
 
 
-def evidence_view(source):
+def evidence_view(source, *, excerpt_limit=None):
     excerpt = source.body
     if source.raw.get("decision"):
         excerpt += "\nStructured fields: " + json.dumps(source.raw["decision"], ensure_ascii=False)
+    excerpt = redact(excerpt)
+    if excerpt_limit and len(excerpt) > excerpt_limit:
+        excerpt = excerpt[:excerpt_limit] + "…"
     original = source.raw.get("original") or {}
     url = original.get("url")
     github_url = (
@@ -40,7 +43,7 @@ def evidence_view(source):
         source_url=github_url,
         source_type=source.kind,
         title=redact(source.title),
-        excerpt=redact(excerpt),
+        excerpt=excerpt,
         timestamp=iso(source.timestamp),
         recorded_at=iso(source.recorded_at),
     )

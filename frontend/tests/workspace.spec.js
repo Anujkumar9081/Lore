@@ -2,7 +2,7 @@ import { test, expect } from "@playwright/test";
 import path from "node:path";
 
 async function login(page, name = "Staff") {
-  await page.goto("/");
+  await page.goto(name === "Agent" ? "/#decision-context" : "/#workbook");
   if (!["Staff", "Admin"].includes(name))
     await page.getByText("Test another access role", { exact: true }).click();
   await page.getByRole("button", { name: new RegExp(`^${name} `) }).click();
@@ -61,6 +61,7 @@ test("switching roles clears old evidence and enforces external access", async (
   await page.getByRole("button", { name: /^External Test access/ }).click();
   await page.getByRole("button", { name: "Open workspace" }).click();
   await expect(page.locator("body")).not.toContainText("123456");
+  await page.goto("/#workbook");
   await page
     .getByRole("button", { name: "Ask Lore", exact: true })
     .last()
@@ -74,6 +75,7 @@ test("switching roles clears old evidence and enforces external access", async (
 
 test("decision detail and graph can be inspected", async ({ page }) => {
   await login(page);
+  await page.locator(".tools-menu summary").click();
   await page
     .getByRole("button", { name: "Explore evidence", exact: true })
     .click();
@@ -84,8 +86,17 @@ test("decision detail and graph can be inspected", async ({ page }) => {
   await expect(page.locator(".decision-detail .timeline")).toContainText(
     "PostgreSQL",
   );
-  await page.getByRole("button", { name: "Knowledge graph" }).click();
-  await page.getByRole("button", { name: "Load graph" }).click();
+  await page
+    .getByRole("button", { name: "Knowledge graph", exact: true })
+    .click();
+  await expect(
+    page.getByRole("combobox", { name: "Project", exact: true }),
+  ).toHaveCount(0);
+  await expect(page).toHaveURL(/#graph$/);
+  await page.locator(".tools-menu summary").click();
+  await page
+    .getByRole("button", { name: "Project graph", exact: true })
+    .click();
   await expect(page.getByLabel("Authorized knowledge graph")).toBeVisible();
   await expect(page.locator(".graph-node")).not.toHaveCount(0);
   await expect(page.locator(".graph-panel")).not.toContainText("123456");
@@ -144,7 +155,7 @@ test("small screens remain usable and sessions survive reload", async ({
   await login(page);
   await page.reload();
   await expect(
-    page.getByRole("heading", { name: "What would you like to know?" }),
+    page.getByRole("heading", { name: "Ask about the workbook" }),
   ).toBeVisible();
   const width = await page.evaluate(() => ({
     body: document.documentElement.scrollWidth,
@@ -162,8 +173,9 @@ test("graph supports search, focus, zoom, dragging and motion controls", async (
   page,
 }) => {
   await login(page);
+  await page.locator(".tools-menu summary").click();
   await page
-    .getByRole("button", { name: "Knowledge graph", exact: true })
+    .getByRole("button", { name: "Project graph", exact: true })
     .click();
   await expect(page.locator(".explorer-node").first()).toBeVisible();
   const initialZoom = await page.getByLabel("Graph zoom").innerText();
@@ -241,7 +253,7 @@ test("navigation guides a user from question to evidence and sources", async ({
     page
       .getByRole("navigation", { name: "Main navigation" })
       .getByRole("button"),
-  ).toHaveCount(4);
+  ).toHaveCount(5);
   await expect(page.getByLabel("As of")).not.toBeVisible();
   await page.screenshot({ path: "test-results/simple-home.png" });
   await page.getByRole("button", { name: "Ask Lore", exact: true }).click();
@@ -255,7 +267,7 @@ test("navigation guides a user from question to evidence and sources", async ({
     .getByRole("button", { name: "View current project graph", exact: true })
     .click();
   await expect(page.getByLabel("Authorized knowledge graph")).toBeVisible();
-  await expect(page).toHaveURL(/#graph$/);
+  await expect(page).toHaveURL(/#project-graph$/);
   await page.goBack();
   await expect(page.locator(".evidence-card").first()).toBeVisible();
   await page.getByRole("button", { name: "Manage data", exact: true }).click();

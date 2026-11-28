@@ -4,6 +4,7 @@ import pytest
 from sqlalchemy import select
 from app.models import GraphEdge, SourceRecord, User
 from app.schemas import Query
+from app.services.graph import graph_view
 from app.services.ingestion import import_workbook
 from app.services.resolver import resolve
 
@@ -11,12 +12,18 @@ CASES = json.loads((Path(__file__).parent / "fixtures/practice_labels.json").rea
 
 
 @pytest.mark.parametrize("case", CASES, ids=lambda c: c["id"])
-def test_practice_questions(official_db, case):
+@pytest.mark.parametrize("workbook_only", [False, True], ids=["all-sources", "workbook"])
+def test_practice_questions(official_db, case, workbook_only):
     user = official_db.get(User, "demo.external" if case.get("denied") else "demo.staff")
     result = resolve(
         official_db,
         user,
-        Query(question=case["question"], project_id=case["project_id"], as_of=case["as_of"]),
+        Query(
+            question=case["question"],
+            project_id=case["project_id"],
+            as_of=case["as_of"],
+            workbook_only=workbook_only,
+        ),
     )
     if case.get("denied"):
         assert result.resolution_status == "ACCESS_DENIED"
@@ -26,6 +33,29 @@ def test_practice_questions(official_db, case):
         assert [d.selected_value for d in result.relevant_decisions] == [case["value"]]
         assert set(result.relevant_decisions[0].source_ids) == set(case["source_ids"])
         assert case["rationale"] in result.answer
+
+
+def test_workbook_scope_excludes_the_independent_payment_demo(official_db):
+    user = official_db.get(User, "demo.staff")
+    result = resolve(
+        official_db,
+        user,
+        Query(question="Why did the payment service select CockroachDB?", project_id="DEMO-PAYMENTS", workbook_only=True),
+    )
+    assert not result.evidence
+    assert not result.relevant_decisions
+    assert not graph_view(official_db, user, None, project_id="DEMO-PAYMENTS", workbook_only=True).nodes
+
+
+def test_workbook_graph_links_decisions_to_source_evidence(official_db):
+    user = official_db.get(User, "demo.staff")
+    graph = graph_view(official_db, user, None, project_id="P001", workbook_only=True)
+    assert any(node["label"] == "Decision" and "Tuesday 10:00" in node["name"] for node in graph.nodes)
+    assert any(edge["relation"] == "SUPERSEDES" for edge in graph.edges)
+    assert any(edge["relation"] == "SUPPORTED_BY" and "D003" in edge["source_ids"] for edge in graph.edges)
+    neighborhood = graph_view(official_db, user, None, project_id="P001", entity_id="D003", workbook_only=True)
+    assert any(node["id"] == "D003" for node in neighborhood.nodes)
+    assert neighborhood.edges
 
 
 @pytest.mark.parametrize(
