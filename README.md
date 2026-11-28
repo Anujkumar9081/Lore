@@ -49,6 +49,27 @@ Open **http://127.0.0.1:8000**. For frontend development, keep the backend runni
 
 Use **Inspect API response** to copy or download the actual JSON. Dates in the UI use IST. The account control signs out so you can compare roles; prior results are cleared when you switch accounts. Agent accounts see the context screen only.
 
+### Move an existing local workspace to PostgreSQL and Neo4j
+
+For an existing SQLite workspace, you can run PostgreSQL and Neo4j in Docker while keeping the Python server and built frontend on your machine:
+
+```bash
+docker compose up -d --wait postgres neo4j
+```
+
+Stop the running Python server before migrating. Create `backend/.env` with these local demo settings (this file is ignored by Git):
+
+```dotenv
+DATABASE_URL=postgresql+psycopg://context:context-demo-password@127.0.0.1:5432/context
+NEO4J_URI=bolt://127.0.0.1:7687
+NEO4J_USER=neo4j
+NEO4J_PASSWORD=context-demo-password
+```
+
+From `backend/`, run `../.venv/bin/python -m scripts.migrate_sqlite`, then start the normal Uvicorn command above. The migration creates a timestamped SQLite backup, copies all application tables in one transaction, and refuses to overwrite a populated PostgreSQL database. Ownership, permissions, accounts, and audit history are preserved. The backend rebuilds Neo4j from its queued graph records; `/ready` reports PostgreSQL and a ready graph after synchronization. Do not run bootstrap over migrated data, because seeding can reset demo state.
+
+For later restarts, start the two database containers and Uvicorn; do not repeat the migration. Neo4j Browser is at `http://localhost:7474`, with the demo username `neo4j` and password `context-demo-password`. To return to the saved SQLite state, stop Uvicorn, set `DATABASE_URL=sqlite:///./context.db` and `NEO4J_URI=` in `backend/.env`, then restart. Changes made after migration remain in PostgreSQL and are not copied back automatically.
+
 ### Demo accounts
 
 All accounts below are fictional. Their password is **`ContextDemo!2026`**.
