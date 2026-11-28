@@ -133,6 +133,7 @@ class Evidence(BaseModel):
     timestamp: str | None
     recorded_at: str | None
     content_is_untrusted: bool = True
+    source_url: str | None = None
 
 
 class DecisionView(BaseModel):

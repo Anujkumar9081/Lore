@@ -43,11 +43,45 @@ Open **http://127.0.0.1:8000**. For frontend development, keep the backend runni
 - **Ask a question:** choose a project and submit the prefilled example or your own question. Results have separate Answer, Evidence, and History views. Past dates and additional examples expand only when needed. Your answer stays available when you visit another section in the same session.
 - **Knowledge graph:** open the interactive graph directly from the menu. Search, focus connections, drag, zoom, or pause the graph animation.
 - **Explore evidence:** browse decisions, their history, and the sources that support them.
-- **Manage data:** see accessible record counts and source availability. Slack, GitHub, Google Docs, and live meeting integrations are explicitly shown as not connected. The How data gets here tab explains the import and retrieval flow.
+- **Manage data:** see where records come from. Admins can open **Connections** to import recent Slack messages and GitHub issues and pull requests. Google Docs and live meetings are listed separately.
 - **Manage data → Import records** (Admin): upload a workbook and review added, duplicate, or rejected rows. JSON ingestion is under Add records as JSON · advanced. Ownership changes are in a separate Ownership tab.
 - **Developer tools:** expand this menu for Agent context and API documentation. Agent accounts open directly into their scoped context view.
 
 Use **Inspect API response** to copy or download the actual JSON. Dates in the UI use IST. The account control signs out so you can compare roles; prior results are cleared when you switch accounts. Agent accounts see the context screen only.
+
+### Connect Slack and GitHub
+
+Start in **Admin → Manage data → Connections**. Select an existing destination project.
+Use sample data with demo accounts. For organization data, turn off demo access,
+provision a dedicated Admin, and run the app behind HTTPS.
+
+**GitHub**
+
+1. Paste a GitHub.com organization or personal repository URL and select **Import GitHub records**. Public repositories work without a token.
+2. For a private repository, expand **Authorization for a private repository**. Use a [fine-grained personal access token](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens) restricted to that repository with **Issues: Read-only** and **Pull requests: Read-only**. Your organization may require approval. The token is used only for this import request.
+3. Lore reads the latest batch of issue and pull request titles and descriptions. It skips pull request entries in the issues feed to avoid importing them twice. If a public repository has no issues or pull requests, Lore tries its README.
+
+**Slack for localhost**
+
+1. Create a Slack app at [Slack App Management](https://api.slack.com/apps). Add the bot scope `channels:history` for public channels, and `groups:history` if you need private channels. Install the app to the workspace.
+2. Invite the bot to the intended channel and copy the channel ID from Slack's channel details.
+3. Put the bot token in `backend/.env` as `SLACK_BOT_TOKEN`. Restart Uvicorn from `backend/`. With Docker Compose, supply the Slack variables through the root ignored `.env` and restart the backend service.
+4. Enter the channel ID in Connections and select **Import Slack messages**.
+
+**Slack with browser authorization**
+
+1. Configure the same Slack app with the two bot scopes above and token rotation disabled. In Slack's OAuth settings, register your HTTPS Lore URL ending in `/api/connections/slack/callback`.
+2. Set `SLACK_CLIENT_ID`, `SLACK_CLIENT_SECRET`, and `SLACK_REDIRECT_URI` in the backend environment. Use the exact registered HTTPS callback. Configure the proxy to omit the callback query from access logs. Run a single backend worker for this flow.
+3. In Connections, select **Connect Slack**. Sign in and authorize the app on Slack's page. Return to Lore and select **Check Slack connection**. The OAuth session stays in server memory for an hour or until disconnect or restart.
+4. Invite the bot to the intended channel and import its recent messages by channel ID. Slack's app installation and channel scopes govern access. See [Slack OAuth](https://docs.slack.dev/authentication/installing-with-oauth/) and [channel history](https://docs.slack.dev/reference/methods/conversations.history/).
+
+After an import, check the added, duplicate, and rejected counts. Open **Knowledge graph**
+for the destination project or ask a question and open **Evidence**. Imported records
+are Restricted and only visible to the importing account. Lore does not mirror Slack or
+GitHub memberships. Records are imported as evidence without approval authority.
+Imports are bounded snapshots of up to 15 results per API feed. They do not backfill
+threads, comments, files, or deleted content, and disconnecting leaves existing imports in Lore.
+Run another import to add newer snapshots. An unchanged snapshot is a duplicate.
 
 ### Move an existing local workspace to PostgreSQL and Neo4j
 

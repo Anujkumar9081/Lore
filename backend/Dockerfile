@@ -14,4 +14,4 @@ COPY --chown=context:context backend/ .
 COPY --from=frontend --chown=context:context /frontend/dist /frontend/dist
 USER context
 EXPOSE 8000
-CMD ["sh", "-c", "python -m scripts.bootstrap && exec uvicorn app.main:app --host 0.0.0.0 --port 8000"]
+CMD ["sh", "-c", "python -m scripts.bootstrap && exec uvicorn app.main:app --host 0.0.0.0 --port 8000 --no-access-log"]

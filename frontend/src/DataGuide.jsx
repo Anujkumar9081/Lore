@@ -12,12 +12,11 @@ export default function DataGuide() {
     <div className="data-guide">
       <div className="panel guide-intro">
         <span className="eyebrow">WHAT IS CONNECTED TODAY</span>
-        <h2>Your workbook is the source.</h2>
+        <h2>How records get into Lore</h2>
         <p>
-          Lore currently reads the supplied Excel workbook and records you
-          submit as JSON. The workbook contains sample documents, messages,
-          meeting notes, tasks, people, and projects. It does not fetch your
-          live Slack messages, Google Docs, calendar, audio, or video.
+          The workbook contains sample documents, messages, meeting notes,
+          tasks, people, and projects. Admins can upload Excel or JSON and use
+          Connections to import recent Slack messages and GitHub discussions.
         </p>
       </div>
       <div className="source-explain-grid">
@@ -27,7 +26,7 @@ export default function DataGuide() {
             title: "Slack / chat messages",
             sheet: "Messages sheet",
             description:
-              "Imported message text, author, channel, timestamp, and project. No Slack account is connected.",
+              "Imported message text, author, channel, timestamp, and project. Admins can also import selected Slack messages and GitHub issues or pull requests under Connections.",
           },
           {
             Icon: FileText,
@@ -125,12 +124,11 @@ export default function DataGuide() {
           new record ID; use an explicit supersession link for an approved
           replacement.
         </p>
-        <h3>What would live integrations need?</h3>
+        <h3>What happens after a connection import?</h3>
         <p>
-          Slack, document, and meeting integrations would need their own
-          authorized connectors, field mapping, access rules, and sync logic for
-          updates and deletions. Those connectors are not implemented in this
-          version.
+          Slack and GitHub imports copy a batch of recent records. They remain
+          visible to the importing account. Run another import to capture
+          changes. Google Docs and live meeting integrations are unavailable.
         </p>
       </section>
     </div>

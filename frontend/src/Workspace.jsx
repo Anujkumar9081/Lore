@@ -20,6 +20,7 @@ import {
   AdminPage,
 } from "./pages";
 import DataGuide from "./DataGuide";
+import Connections from "./Connections";
 
 const SECTIONS = {
   ask: {
@@ -56,7 +57,16 @@ const SECTIONS = {
   },
 };
 
-function DataWorkspace({ user, summary, onAsk, call, onUpdated }) {
+function DataWorkspace({
+  user,
+  summary,
+  onAsk,
+  call,
+  onUpdated,
+  projects,
+  project,
+  setProject,
+}) {
   const [tab, setTab] = useState("overview");
   const [health, setHealth] = useState(null);
   useEffect(() => {
@@ -76,6 +86,7 @@ function DataWorkspace({ user, summary, onAsk, call, onUpdated }) {
           ...(user.is_admin
             ? [
                 ["import", "Import records"],
+                ["connections", "Connections"],
                 ["ownership", "Ownership"],
               ]
             : []),
@@ -134,13 +145,24 @@ function DataWorkspace({ user, summary, onAsk, call, onUpdated }) {
                   <p>
                     {name === "Live meetings"
                       ? "Meeting notes can be imported. Recording and transcription are not available."
-                      : "Automatic fetching is not available in this version."}
+                      : ["Slack", "GitHub"].includes(name)
+                        ? "An Admin can import a recent batch under Connections."
+                        : "Automatic fetching is not available in this version."}
                   </p>
                 </div>
-                <span className="source-badge">Not connected</span>
+                <span className="source-badge">
+                  {["Slack", "GitHub"].includes(name)
+                    ? "On-demand import"
+                    : "Not connected"}
+                </span>
               </div>
             ))}
           </section>
+          {user.is_admin && (
+            <button className="button" onClick={() => setTab("connections")}>
+              Open Slack and GitHub connections
+            </button>
+          )}
           <p className="data-next-step">
             New here?{" "}
             <button className="text-button" onClick={() => setTab("guide")}>
@@ -171,6 +193,11 @@ function DataWorkspace({ user, summary, onAsk, call, onUpdated }) {
         </div>
       )}
       {tab === "guide" && <DataGuide />}
+      {tab === "connections" && user.is_admin && (
+        <Connections
+          {...{ call, projects, project, setProject, onUpdated, onAsk }}
+        />
+      )}
       {["import", "ownership"].includes(tab) && user.is_admin && (
         <>
           <div className="section-guidance">
@@ -379,9 +406,9 @@ export default function Workspace({ user, token, onLogout, onExpired }) {
           {view === "graph" && <GraphPage {...props} />}
           {view === "data" && (
             <DataWorkspace
+              {...props}
               user={user}
               summary={summary}
-              call={call}
               onUpdated={() => setRevision((r) => r + 1)}
               onAsk={() => navigate(canRead ? "ask" : "context")}
             />

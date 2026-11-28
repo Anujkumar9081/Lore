@@ -47,6 +47,10 @@ services:
       DATASET_PATH: /datasets/PS01_Missing_Context.xlsx
       CORS_ORIGINS: ${CORS_ORIGINS:-["http://localhost:3000","http://localhost:5173"]}
       EMBEDDINGS_ENABLED: "false"
+      SLACK_CLIENT_ID: ${SLACK_CLIENT_ID:-}
+      SLACK_CLIENT_SECRET: ${SLACK_CLIENT_SECRET:-}
+      SLACK_REDIRECT_URI: ${SLACK_REDIRECT_URI:-}
+      SLACK_BOT_TOKEN: ${SLACK_BOT_TOKEN:-}
     volumes:
       - ./backend/datasets:/datasets:ro
     depends_on:

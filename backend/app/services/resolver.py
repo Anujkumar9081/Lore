@@ -234,6 +234,16 @@ def resolve(db, user, query, graph_store=None):
         uncertainty.append(
             "Approval, effective date, or supporting evidence is missing, expired, or revoked."
         )
+        imported = {
+            sid: source
+            for sid, source in sources.items()
+            if (source.raw.get("original") or {}).get("provider") in {"GitHub", "Slack"}
+        }
+        matches = rank_sources(db, query.question, imported, query.limit)
+        if matches:
+            cited_ids.update(source.id for source in matches)
+            status = ResolutionStatus.PARTIALLY_SUPPORTED
+            answer += " Relevant imported records are available in Evidence."
     if uncertainty and status == ResolutionStatus.SUPPORTED and not tasks:
         status = ResolutionStatus.PARTIALLY_SUPPORTED
     ownership = []

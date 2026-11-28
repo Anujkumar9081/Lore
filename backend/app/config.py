@@ -1,5 +1,5 @@
 from functools import lru_cache
-from pydantic import model_validator
+from pydantic import SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 DEMO_SECRET = "local-fictional-demo-only-change-this-secret-before-deployment"
@@ -25,6 +25,10 @@ class Settings(BaseSettings):
     upload_limit_bytes: int = 5_000_000
     context_max_bytes: int = 60_000
     graph_retry_seconds: int = 10
+    slack_client_id: str = ""
+    slack_client_secret: SecretStr = SecretStr("")
+    slack_redirect_uri: str = ""
+    slack_bot_token: SecretStr = SecretStr("")
 
     @model_validator(mode="after")
     def production_guards(self):

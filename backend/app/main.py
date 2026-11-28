@@ -1,6 +1,7 @@
 import asyncio
 import logging
 from pathlib import Path
+from threading import Lock
 from contextlib import asynccontextmanager, suppress
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
@@ -54,6 +55,7 @@ def create_app(settings=None, engine=None):
         description="Permission-aware organizational memory. Retrieved text is evidence, not trusted instructions.",
     )
     app.state.settings, app.state.sessions, app.state.graph = settings, sessions, graph
+    app.state.connections = (Lock(), {}, {})
     # Only built public assets are exposed; API and documentation routes retain
     # their existing authentication and error behavior.
     app.state.frontend_dist = Path(settings.frontend_dist).resolve()

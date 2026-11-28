@@ -1,10 +1,12 @@
 from collections import defaultdict, deque
 from io import BytesIO
+from secrets import token_urlsafe
 from threading import Lock
 from time import monotonic
 from fastapi import APIRouter, Depends, File, HTTPException, Query as Param, Request, UploadFile
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, HTMLResponse
+from pydantic import Field, SecretStr
 from sqlalchemy import func, select, text
 from app import models
 from app.schemas import (
@@ -27,8 +29,18 @@ from app.schemas import (
     Reassignment,
     RecordBatch,
     TokenResponse,
+    StrictModel,
 )
 from app.security import authenticate, issue_token, require_admin, require_scope, token_user
+from app.services.connections import (
+    build_record,
+    github_records,
+    provider_json,
+    slack_authorize_url,
+    slack_exchange,
+    slack_oauth_configured,
+    slack_records,
+)
 from app.services.context import retrieve_context
 from app.services.entity_resolution import normalize
 from app.services.evidence import evidence_view
@@ -200,6 +212,156 @@ def records(body: RecordBatch, user=Depends(admin), db=Depends(database)):
     )
     db.commit()
     return job_view(job)
+
+
+class SlackImport(StrictModel):
+    project_id: str = Field(min_length=1, max_length=160)
+    channel: str = Field(min_length=1, max_length=32)
+
+
+class GitHubImport(StrictModel):
+    project_id: str = Field(min_length=1, max_length=160)
+    url: str = Field(min_length=1, max_length=350)
+    token: SecretStr = Field(default=SecretStr(""), max_length=500)
+
+
+def live_entries(entries):
+    now = monotonic()
+    for key, (expires, _) in list(entries.items()):
+        if expires < now:
+            del entries[key]
+    return entries
+
+
+def slack_session(request, user_id):
+    lock, _, sessions = request.app.state.connections
+    with lock:
+        entry = live_entries(sessions).get(user_id)
+        return entry[1] if entry else None
+
+
+@router.get("/api/connections/slack", tags=["connections"])
+def slack_status(request: Request, user=Depends(admin)):
+    settings = request.app.state.settings
+    session = slack_session(request, user.id)
+    return {
+        "oauth_configured": slack_oauth_configured(settings),
+        "bot_configured": bool(settings.slack_bot_token.get_secret_value()),
+        "workspace": session[1]["name"] if session else None,
+    }
+
+
+@router.post("/api/connections/slack/authorize", tags=["connections"])
+def slack_authorize(request: Request, user=Depends(admin)):
+    settings = request.app.state.settings
+    if not slack_oauth_configured(settings):
+        raise HTTPException(422, "Configure the Slack app client ID, secret, and HTTPS callback first.")
+    state = token_urlsafe(32)
+    lock, flows, _ = request.app.state.connections
+    with lock:
+        live_entries(flows)
+        if len(flows) >= 100:
+            raise HTTPException(429, "Too many pending Slack authorizations. Try again shortly.")
+        flows[state] = (monotonic() + 600, user.id)
+    return {"url": slack_authorize_url(settings, state)}
+
+
+@router.get("/api/connections/slack/callback", response_class=HTMLResponse, tags=["connections"])
+def slack_callback(
+    request: Request, state: str = Param(max_length=100), code: str = Param(default="", max_length=300)
+):
+    lock, flows, sessions = request.app.state.connections
+    with lock:
+        flow = live_entries(flows).pop(state, None)
+    if not flow or not code:
+        return HTMLResponse(
+            "Slack authorization expired or was cancelled. Return to Lore and try again.",
+            status_code=400,
+            headers={"Referrer-Policy": "no-referrer"},
+        )
+    try:
+        session = slack_exchange(request.app.state.settings, code)
+    except HTTPException:
+        return HTMLResponse(
+            "Slack authorization failed. Check the Slack app installation settings and try again.",
+            status_code=502,
+            headers={"Referrer-Policy": "no-referrer"},
+        )
+    with lock:
+        sessions[flow[1]] = (monotonic() + 3600, session)
+    return HTMLResponse(
+        "Slack is connected for one hour. Close this tab and select Check Slack connection in Lore.",
+        headers={"Referrer-Policy": "no-referrer"},
+    )
+
+
+@router.post("/api/connections/slack/disconnect", tags=["connections"])
+def slack_disconnect(request: Request, user=Depends(admin)):
+    lock, flows, sessions = request.app.state.connections
+    with lock:
+        sessions.pop(user.id, None)
+        for key, (_, user_id) in list(flows.items()):
+            if user_id == user.id:
+                del flows[key]
+    return {"status": "disconnected"}
+
+
+def connection_import(db, user, project_id, items, provider):
+    project = db.get(models.Project, project_id)
+    if not project or user.project_ids is not None and project_id not in user.project_ids:
+        raise HTTPException(404, "Project not available")
+    if not db.scalar(
+        select(models.AccessPolicy.id).where(
+            models.AccessPolicy.role == user.viewer_role, models.AccessPolicy.visibility == "Restricted"
+        )
+    ):
+        raise HTTPException(403, "This account needs Restricted access to import private source records.")
+    try:
+        batch = [build_record(project_id, user.id, item) for item in items]
+    except (KeyError, TypeError, ValueError, OverflowError):
+        raise HTTPException(502, f"{provider} returned a record Lore could not import.") from None
+    if db.bind.dialect.name == "postgresql":
+        db.execute(select(models.Project.id).where(models.Project.id == project_id).with_for_update())
+    now = iso(utcnow())
+    for record in batch:
+        existing = db.get(models.SourceRecord, record.id)
+        record.recorded_at = existing.raw.get("_input", {}).get("recorded_at") if existing else now
+    job = import_records(db, batch)
+    db.add(
+        models.AuditLog(
+            actor_id=user.id,
+            action=f"connections.{provider.lower()}.import",
+            target_id=job.id,
+            details=job.counts,
+        )
+    )
+    db.commit()
+    return job_view(job)
+
+
+@router.post("/api/connections/github/import", response_model=JobView, tags=["connections"])
+def import_github(body: GitHubImport, user=Depends(admin), db=Depends(database)):
+    return connection_import(
+        db, user, body.project_id, github_records(body.url, body.token.get_secret_value()), "GitHub"
+    )
+
+
+@router.post("/api/connections/slack/import", response_model=JobView, tags=["connections"])
+def import_slack(body: SlackImport, request: Request, user=Depends(admin), db=Depends(database)):
+    session = slack_session(request, user.id)
+    if session:
+        token, team = session
+    else:
+        token = request.app.state.settings.slack_bot_token.get_secret_value()
+        if not token:
+            raise HTTPException(422, "Connect Slack or configure the local Slack bot token first.")
+        identity = provider_json("Slack", "/auth.test", token=token)
+        if not identity.get("bot_id") or not identity.get("team_id"):
+            raise HTTPException(422, "Configure a workspace bot token in the backend.")
+        team = {"id": identity["team_id"], "name": identity.get("team") or identity["team_id"]}
+    return connection_import(
+        db, user, body.project_id, slack_records(token, body.channel.strip(), team), "Slack"
+    )
 
 
 @router.get("/api/ingestion/jobs/{job_id}", response_model=JobView, tags=["ingestion"])

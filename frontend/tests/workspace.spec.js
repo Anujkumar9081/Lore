@@ -208,19 +208,17 @@ test("graph supports search, focus, zoom, dragging and motion controls", async (
   });
 });
 
-test("data guide explains imported sources and no live connectors", async ({
-  page,
-}) => {
+test("data guide explains workbook and connector imports", async ({ page }) => {
   await login(page);
   await page.getByRole("button", { name: "Manage data", exact: true }).click();
   await page
     .getByRole("button", { name: "How data gets here", exact: true })
     .click();
   await expect(
-    page.getByRole("heading", { name: "Your workbook is the source." }),
+    page.getByRole("heading", { name: "How records get into Lore" }),
   ).toBeVisible();
   await expect(page.locator(".data-guide")).toContainText(
-    "No Slack account is connected",
+    "import recent Slack messages",
   );
   await expect(page.locator(".data-guide")).toContainText(
     "No Google Docs account is connected",
@@ -263,7 +261,7 @@ test("navigation guides a user from question to evidence and sources", async ({
   await page.getByRole("button", { name: "Manage data", exact: true }).click();
   await expect(
     page.locator(".source-row").filter({ hasText: "Slack" }),
-  ).toContainText("Not connected");
+  ).toContainText("On-demand import");
   await expect(
     page.getByRole("button", { name: "Import a workbook", exact: true }),
   ).toHaveCount(0);

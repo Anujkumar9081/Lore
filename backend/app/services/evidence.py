@@ -25,8 +25,19 @@ def evidence_view(source):
     excerpt = source.body
     if source.raw.get("decision"):
         excerpt += "\nStructured fields: " + json.dumps(source.raw["decision"], ensure_ascii=False)
+    original = source.raw.get("original") or {}
+    url = original.get("url")
+    github_url = (
+        url
+        if isinstance(url, str)
+        and re.fullmatch(
+            r"https://github\.com/[A-Za-z0-9_-]+/[A-Za-z0-9_.-]+(?:(?:/issues|/pull)/[0-9]+|#readme)", url
+        )
+        else None
+    )
     return Evidence(
         source_id=source.id,
+        source_url=github_url,
         source_type=source.kind,
         title=redact(source.title),
         excerpt=redact(excerpt),

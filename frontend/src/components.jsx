@@ -168,6 +168,11 @@ export function EvidenceList({ evidence = [] }) {
             <ChevronDown size={16} className="detail-chevron" />
           </summary>
           <div className="evidence-content">
+            {source.source_url && (
+              <a href={source.source_url} target="_blank" rel="noreferrer">
+                Open on GitHub
+              </a>
+            )}
             <p className="source-excerpt">
               {source.excerpt || "No text excerpt is recorded."}
             </p>

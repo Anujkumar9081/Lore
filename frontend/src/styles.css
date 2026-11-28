@@ -2686,3 +2686,22 @@ th,
     margin: 16px 0;
   }
 }
+
+.connection-workspace {
+  max-width: 850px;
+}
+.connection-workspace .field,
+.connection-workspace form > details {
+  margin: 16px 0;
+}
+.connection-workspace form > details summary {
+  cursor: pointer;
+}
+.connection-workspace a {
+  text-decoration: underline;
+}
+.connection-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
