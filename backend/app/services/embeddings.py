@@ -12,6 +12,7 @@ def local_model():
         return None
     try:
         from sentence_transformers import SentenceTransformer
+
         return SentenceTransformer(settings.embedding_model, local_files_only=True)
     except Exception:
         log.warning("Local embedding model unavailable; using keyword and metadata retrieval")

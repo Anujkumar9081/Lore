@@ -29,7 +29,9 @@ class Settings(BaseSettings):
     def production_guards(self):
         if self.environment == "production":
             if self.demo_mode or self.jwt_secret == DEMO_SECRET or len(self.jwt_secret) < 32:
-                raise ValueError("Production requires demo_mode=false and a unique JWT secret of 32+ characters")
+                raise ValueError(
+                    "Production requires demo_mode=false and a unique JWT secret of 32+ characters"
+                )
             if not self.database_url.startswith("postgresql") or not self.neo4j_uri:
                 raise ValueError("Production requires PostgreSQL and Neo4j")
         return self

@@ -233,3 +233,22 @@ class GraphView(BaseModel):
     edges: list[dict]
     truncated: bool
     storage: str
+
+
+class DecisionEvidence(BaseModel):
+    decision_id: str
+    evidence: list[Evidence]
+
+
+class DashboardSummary(BaseModel):
+    accessible_records: int
+    accessible_projects: int
+    current_decisions: int
+    unresolved_conflicts: int
+    ownership_gaps: int
+
+
+class OwnershipResult(BaseModel):
+    entity_id: str
+    owner_id: str
+    previous_owner_id: str | None

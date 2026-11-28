@@ -19,7 +19,9 @@ def main():
             job = import_workbook(db, path, settings.dataset_mapping)
             print(f"Participant workbook: {job.counts}")
         else:
-            print("Participant workbook not mounted; the fictional payment demo is available if DEMO_MODE=true.")
+            print(
+                "Participant workbook not mounted; the fictional payment demo is available if DEMO_MODE=true."
+            )
     engine.dispose()
 
 

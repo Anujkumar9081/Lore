@@ -35,6 +35,7 @@ def client(db, settings):
 def auth(db, settings):
     def headers(username="demo.staff"):
         return {"Authorization": "Bearer " + issue_token(db.get(User, username), settings)}
+
     return headers
 
 

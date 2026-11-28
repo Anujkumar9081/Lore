@@ -16,9 +16,22 @@ def ask(db, question="Why was CockroachDB selected?", user="demo.staff", **kwarg
 
 
 def event(id, value, timestamp, status="APPROVED", **fields):
-    return RecordInput(id=id, kind="document", project_id="DEMO-PAYMENTS", title="Independent synthetic test record",
-                       body=f"{value} for testing.", visibility="Internal", status=status, timestamp=timestamp,
-                       decision={"topic": "database selection", "selected_value": value, "approved_by": "DEMO-APPROVER", **fields})
+    return RecordInput(
+        id=id,
+        kind="document",
+        project_id="DEMO-PAYMENTS",
+        title="Independent synthetic test record",
+        body=f"{value} for testing.",
+        visibility="Internal",
+        status=status,
+        timestamp=timestamp,
+        decision={
+            "topic": "database selection",
+            "selected_value": value,
+            "approved_by": "DEMO-APPROVER",
+            **fields,
+        },
+    )
 
 
 def test_current_approved_ignores_later_unapproved(db):
@@ -64,7 +77,9 @@ def test_approver_authority_separate_from_extraction(db):
 
 def test_unauthorized_project_indistinguishable_from_nonexistent(db):
     denied = ask(db, user="demo.external")
-    absent = resolve(db, db.get(User, "demo.external"), Query(question="Anything?", project_id="DOES-NOT-EXIST"))
+    absent = resolve(
+        db, db.get(User, "demo.external"), Query(question="Anything?", project_id="DOES-NOT-EXIST")
+    )
     assert denied.model_dump() == absent.model_dump()
     assert denied.resolution_status == "ACCESS_DENIED"
     assert not denied.evidence
@@ -103,20 +118,32 @@ def test_incremental_graph_update_and_idempotency(db):
     assert job.counts["duplicates"] == len(demo_records())
     assert len(db.scalars(select(SourceRecord)).all()) == records_before
     assert len(db.scalars(select(GraphEdge)).all()) == edge_count
-    import_records(db, [event("NEW-UPDATE", "Spanner", "2026-11-27T09:00:00+05:30", supersedes_decision_id="DEC-DEMO-D2")])
+    import_records(
+        db,
+        [event("NEW-UPDATE", "Spanner", "2026-11-27T09:00:00+05:30", supersedes_decision_id="DEC-DEMO-D2")],
+    )
     assert ask(db, question="What is the current database?").relevant_decisions[0].selected_value == "Spanner"
     assert db.get(GraphOutbox, "NEW-UPDATE").status == "PENDING"
 
 
 def test_context_schema_limits_and_restricted_leakage(db, settings):
     user = db.get(User, "demo.agent")
-    packet = retrieve_context(db, user, ContextQuery(task="Modify database architecture", project_id="DEMO-PAYMENTS"), settings)
+    packet = retrieve_context(
+        db, user, ContextQuery(task="Modify database architecture", project_id="DEMO-PAYMENTS"), settings
+    )
     assert packet.current_decisions[0].selected_value == "CockroachDB"
     assert packet.constraints == ["Maintain multi-region replication"]
     assert "123456" not in packet.model_dump_json()
     assert "DEMO-SECRET" not in packet.model_dump_json()
     assert packet.content_is_untrusted
-    small = retrieve_context(db, user, ContextQuery(task="Modify database architecture", project_id="DEMO-PAYMENTS", max_bytes=2048, context_limit=1), settings)
+    small = retrieve_context(
+        db,
+        user,
+        ContextQuery(
+            task="Modify database architecture", project_id="DEMO-PAYMENTS", max_bytes=2048, context_limit=1
+        ),
+        settings,
+    )
     assert len(small.model_dump_json().encode()) <= 2048
     assert small.truncated
     returned = {e.source_id for e in small.evidence}
@@ -137,7 +164,12 @@ def test_graph_no_indirect_restricted_content_and_cycles_terminate(db, settings)
 
 
 def test_restricted_supersession_cannot_invalidate_visible_decision(db):
-    row = event("HIDDEN-REVISION", "SECRET-DATABASE", "2026-11-27T09:00:00+05:30", supersedes_decision_id="DEC-DEMO-D2")
+    row = event(
+        "HIDDEN-REVISION",
+        "SECRET-DATABASE",
+        "2026-11-27T09:00:00+05:30",
+        supersedes_decision_id="DEC-DEMO-D2",
+    )
     row.visibility = "Restricted"
     import_records(db, [row])
     r = ask(db)
@@ -155,7 +187,18 @@ def test_late_recorded_fact_not_available_in_past(db):
 
 
 def test_revocation_no_automatic_resurrection(db):
-    import_records(db, [event("REVOCATION", "CockroachDB", "2026-11-27T09:00:00+05:30", status="REVOKED", revokes_decision_id="DEC-DEMO-D2")])
+    import_records(
+        db,
+        [
+            event(
+                "REVOCATION",
+                "CockroachDB",
+                "2026-11-27T09:00:00+05:30",
+                status="REVOKED",
+                revokes_decision_id="DEC-DEMO-D2",
+            )
+        ],
+    )
     r = ask(db)
     assert r.resolution_status == "INSUFFICIENT_EVIDENCE"
     assert not r.relevant_decisions
@@ -180,8 +223,14 @@ def test_correction_requires_new_id_and_preserves_raw(db):
 
 
 def test_reassignment_audited_and_survives_reimport(db):
-    reassign(db, db.get(User, "demo.admin"), Reassignment(entity_id="DEC-DEMO-D2", owner_id="DEMO-NEW-OWNER", reason="Approved handover"))
-    import_records(db, [event("ANOTHER-PROPOSAL", "SQLite", "2026-11-27T09:00:00+05:30", status="UNAPPROVED")])
+    reassign(
+        db,
+        db.get(User, "demo.admin"),
+        Reassignment(entity_id="DEC-DEMO-D2", owner_id="DEMO-NEW-OWNER", reason="Approved handover"),
+    )
+    import_records(
+        db, [event("ANOTHER-PROPOSAL", "SQLite", "2026-11-27T09:00:00+05:30", status="UNAPPROVED")]
+    )
     assert db.get(Decision, "DEC-DEMO-D2").owner_id == "DEMO-NEW-OWNER"
 
 
@@ -196,20 +245,33 @@ def test_record_acl_and_agent_project_scope(db, settings):
     source = db.get(SourceRecord, "DEMO-D2")
     source.allowed_user_ids = ["demo.manager"]
     db.commit()
-    packet = retrieve_context(db, db.get(User, "demo.agent"), ContextQuery(task="Modify database", project_id="DEMO-PAYMENTS"), settings)
+    packet = retrieve_context(
+        db,
+        db.get(User, "demo.agent"),
+        ContextQuery(task="Modify database", project_id="DEMO-PAYMENTS"),
+        settings,
+    )
     assert "CockroachDB" not in packet.model_dump_json()
     assert "DEMO-D2" not in packet.model_dump_json()
 
 
 def test_future_effective_decision_not_current(db):
-    row = event("FUTURE", "Spanner", "2026-11-27T09:00:00+05:30", valid_from="2026-12-15T09:00:00+05:30", supersedes_decision_id="DEC-DEMO-D2")
+    row = event(
+        "FUTURE",
+        "Spanner",
+        "2026-11-27T09:00:00+05:30",
+        valid_from="2026-12-15T09:00:00+05:30",
+        supersedes_decision_id="DEC-DEMO-D2",
+    )
     import_records(db, [row])
     r = ask(db)
     assert r.relevant_decisions[0].selected_value == "CockroachDB"
 
 
 def test_approval_timestamp_blocks_early_authority(db):
-    row = event("LATE-APPROVAL", "Spanner", "2026-11-10T09:00:00+05:30", approved_at="2026-11-27T09:00:00+05:30")
+    row = event(
+        "LATE-APPROVAL", "Spanner", "2026-11-10T09:00:00+05:30", approved_at="2026-11-27T09:00:00+05:30"
+    )
     import_records(db, [row])
     r = ask(db, question="Current database?", as_of="2026-11-15T09:00:00+05:30")
     assert r.relevant_decisions[0].selected_value == "PostgreSQL"
@@ -223,3 +285,19 @@ def test_missing_ownership_not_inferred_from_author(official_db):
     d = official_db.get(Decision, "DEC-D003")
     assert d.owner_id is None
     assert d.approved_by is None
+
+
+def test_readable_ownership_approval_and_tasks(db):
+    assert "Asha Rao" in ask(db, question="Who owns the database decision?").answer
+    assert "Dev Sen" in ask(db, question="Who approved the database selection?").answer
+    assert "Validate cross-region failover" in ask(db, question="What pending tasks need attention?").answer
+
+
+def test_readable_unknown_approver(official_db):
+    result = resolve(
+        official_db,
+        official_db.get(User, "demo.staff"),
+        Query(question="Who approved the release window?", project_id="P001"),
+    )
+    assert result.resolution_status == "PARTIALLY_SUPPORTED"
+    assert "does not identify the approver" in result.answer

@@ -1,4 +1,5 @@
 """Run with an isolated test PostgreSQL database; never point at real organizational data."""
+
 import os
 import pytest
 from sqlalchemy import text

@@ -81,7 +81,9 @@ class SourceRecord(Base):
     ingested_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
     raw: Mapped[dict] = mapped_column(JSON)
     checksum: Mapped[str] = mapped_column(String(64))
-    embedding: Mapped[list | None] = mapped_column(JSON().with_variant(Vector(384), "postgresql"), nullable=True)
+    embedding: Mapped[list | None] = mapped_column(
+        JSON().with_variant(Vector(384), "postgresql"), nullable=True
+    )
 
 
 class Document(Base):

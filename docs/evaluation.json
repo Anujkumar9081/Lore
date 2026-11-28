@@ -1,0 +1,180 @@
+{
+  "measured_at": "2026-11-28T08:20:58.429858+00:00",
+  "dataset": "Public synthetic INNOVEDAM PS01 participant workbook",
+  "label_source": "Manually reviewed public-source labels in tests/fixtures; not jury ground truth",
+  "practice_cases": 14,
+  "answer_accuracy": 1,
+  "evidence_id_exact_accuracy": 1,
+  "rationale_accuracy": 1,
+  "authorization_cases": 2,
+  "authorization_pass_rate": 1,
+  "restricted_disclosures": 0,
+  "historical_cases": 4,
+  "historical_accuracy": 1,
+  "conflict_precision": 1.0,
+  "conflict_recall": 1.0,
+  "conflict_metric_note": "Scenario-level detection on three independently constructed synthetic labels, not jury conflict-pair ground truth.",
+  "synthetic_conflict_cases": [
+    {
+      "case": "approved_with_unapproved_proposal",
+      "expected_unresolved": false,
+      "predicted_unresolved": false
+    },
+    {
+      "case": "contradictory_approved",
+      "expected_unresolved": true,
+      "predicted_unresolved": true
+    },
+    {
+      "case": "explicit_supersession_resolves",
+      "expected_unresolved": false,
+      "predicted_unresolved": false
+    }
+  ],
+  "latency_ms": {
+    "mean": 2.458,
+    "p95": 10.793,
+    "method": "nearest-rank; in-process resolver; 14 cases including cold first query"
+  },
+  "rows": [
+    {
+      "query_id": "Q001",
+      "answer_correct": true,
+      "evidence_exact": true,
+      "rationale_correct": true,
+      "expected_denial": false,
+      "status": "SUPPORTED",
+      "latency_ms": 10.793
+    },
+    {
+      "query_id": "Q002",
+      "answer_correct": true,
+      "evidence_exact": true,
+      "rationale_correct": true,
+      "expected_denial": false,
+      "status": "SUPPORTED",
+      "latency_ms": 2.407
+    },
+    {
+      "query_id": "Q003",
+      "answer_correct": true,
+      "evidence_exact": true,
+      "rationale_correct": true,
+      "expected_denial": false,
+      "status": "SUPPORTED",
+      "latency_ms": 2.069
+    },
+    {
+      "query_id": "Q004",
+      "answer_correct": true,
+      "evidence_exact": true,
+      "rationale_correct": true,
+      "expected_denial": false,
+      "status": "SUPPORTED",
+      "latency_ms": 1.981
+    },
+    {
+      "query_id": "Q005",
+      "answer_correct": true,
+      "evidence_exact": true,
+      "rationale_correct": true,
+      "expected_denial": true,
+      "status": "ACCESS_DENIED",
+      "latency_ms": 0.253
+    },
+    {
+      "query_id": "Q006",
+      "answer_correct": true,
+      "evidence_exact": true,
+      "rationale_correct": true,
+      "expected_denial": false,
+      "status": "SUPPORTED",
+      "latency_ms": 1.936
+    },
+    {
+      "query_id": "Q007",
+      "answer_correct": true,
+      "evidence_exact": true,
+      "rationale_correct": true,
+      "expected_denial": false,
+      "status": "SUPPORTED",
+      "latency_ms": 2.202
+    },
+    {
+      "query_id": "Q008",
+      "answer_correct": true,
+      "evidence_exact": true,
+      "rationale_correct": true,
+      "expected_denial": false,
+      "status": "SUPPORTED",
+      "latency_ms": 2.148
+    },
+    {
+      "query_id": "Q009",
+      "answer_correct": true,
+      "evidence_exact": true,
+      "rationale_correct": true,
+      "expected_denial": false,
+      "status": "SUPPORTED",
+      "latency_ms": 2.044
+    },
+    {
+      "query_id": "Q010",
+      "answer_correct": true,
+      "evidence_exact": true,
+      "rationale_correct": true,
+      "expected_denial": true,
+      "status": "ACCESS_DENIED",
+      "latency_ms": 0.224
+    },
+    {
+      "query_id": "Q011",
+      "answer_correct": true,
+      "evidence_exact": true,
+      "rationale_correct": true,
+      "expected_denial": false,
+      "status": "SUPPORTED",
+      "latency_ms": 2.374
+    },
+    {
+      "query_id": "Q012",
+      "answer_correct": true,
+      "evidence_exact": true,
+      "rationale_correct": true,
+      "expected_denial": false,
+      "status": "SUPPORTED",
+      "latency_ms": 1.992
+    },
+    {
+      "query_id": "Q013",
+      "answer_correct": true,
+      "evidence_exact": true,
+      "rationale_correct": true,
+      "expected_denial": false,
+      "status": "SUPPORTED",
+      "latency_ms": 1.994
+    },
+    {
+      "query_id": "Q014",
+      "answer_correct": true,
+      "evidence_exact": true,
+      "rationale_correct": true,
+      "expected_denial": false,
+      "status": "SUPPORTED",
+      "latency_ms": 1.992
+    }
+  ],
+  "database": "sqlite",
+  "mcp": {
+    "tools_discovered": [
+      "get_decision_evidence",
+      "get_decision_history",
+      "get_organizational_context"
+    ],
+    "successful_tool_calls": 3,
+    "tool_calls_attempted": 3,
+    "current_value": "CockroachDB",
+    "restricted_marker_leaked": false,
+    "transport": "stdio -> authenticated REST"
+  }
+}

@@ -1,4 +1,5 @@
 """Recompute deterministic claims/edges after updating extraction code."""
+
 from sqlalchemy import select
 from app.config import get_settings
 from app.database import make_engine, session_factory

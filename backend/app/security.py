@@ -25,15 +25,30 @@ def authenticate(db, username: str, password: str):
 
 def issue_token(user, settings):
     now = utcnow().replace(tzinfo=timezone.utc)
-    return jwt.encode({"sub": user.id, "iat": now, "exp": now + timedelta(minutes=settings.token_minutes),
-                       "iss": "missing-context", "aud": "missing-context-api", "jti": str(uuid4())},
-                      settings.jwt_secret, algorithm="HS256")
+    return jwt.encode(
+        {
+            "sub": user.id,
+            "iat": now,
+            "exp": now + timedelta(minutes=settings.token_minutes),
+            "iss": "missing-context",
+            "aud": "missing-context-api",
+            "jti": str(uuid4()),
+        },
+        settings.jwt_secret,
+        algorithm="HS256",
+    )
 
 
 def token_user(db, token: str, settings):
     try:
-        claims = jwt.decode(token, settings.jwt_secret, algorithms=["HS256"], audience="missing-context-api",
-                            issuer="missing-context", options={"require": ["sub", "exp", "iat", "jti"]})
+        claims = jwt.decode(
+            token,
+            settings.jwt_secret,
+            algorithms=["HS256"],
+            audience="missing-context-api",
+            issuer="missing-context",
+            options={"require": ["sub", "exp", "iat", "jti"]},
+        )
         user = db.get(User, claims["sub"])
     except (jwt.InvalidTokenError, ValueError):
         raise HTTPException(401, "Invalid or expired credentials") from None

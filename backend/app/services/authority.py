@@ -9,5 +9,8 @@ def authority(decision, project, source):
             return False, "The record does not identify an authorized project approver."
         return True, "Explicit approval by a configured project approver."
     if project.approval_policy == "explicit_status":
-        return True, "The source document explicitly records approval; the dataset supplies no separate approver-authority policy."
+        return (
+            True,
+            "The source document explicitly records approval; the dataset supplies no separate approver-authority policy.",
+        )
     return False, "No recognized project approval policy."

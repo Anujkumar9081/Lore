@@ -15,9 +15,11 @@ def make_engine(url: str):
             options["poolclass"] = StaticPool
     engine = create_engine(url, **options)
     if url.startswith("sqlite"):
+
         @event.listens_for(engine, "connect")
         def sqlite_foreign_keys(connection, _):
             connection.execute("PRAGMA foreign_keys=ON")
+
     return engine
 
 

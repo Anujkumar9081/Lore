@@ -8,7 +8,9 @@ from app.security import passwords
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Provision a trusted account; passwords are never command-line arguments")
+    parser = argparse.ArgumentParser(
+        description="Provision a trusted account; passwords are never command-line arguments"
+    )
     parser.add_argument("username")
     parser.add_argument("--viewer-role", required=True)
     parser.add_argument("--employee-id")
@@ -30,9 +32,18 @@ def main():
             raise SystemExit("Unknown employee")
         if any(not db.get(Project, pid) for pid in (args.project or [])):
             raise SystemExit("Unknown project")
-        db.add(User(username=args.username, viewer_role=args.viewer_role, employee_id=args.employee_id,
-                    password_hash=passwords.hash(password), is_admin=args.admin, is_agent=args.agent,
-                    project_ids=args.project, scopes=["context:read"] if args.agent else ["knowledge:read", "context:read"]))
+        db.add(
+            User(
+                username=args.username,
+                viewer_role=args.viewer_role,
+                employee_id=args.employee_id,
+                password_hash=passwords.hash(password),
+                is_admin=args.admin,
+                is_agent=args.agent,
+                project_ids=args.project,
+                scopes=["context:read"] if args.agent else ["knowledge:read", "context:read"],
+            )
+        )
         db.commit()
     print("Account created.")
 

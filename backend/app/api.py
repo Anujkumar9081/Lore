@@ -6,8 +6,27 @@ from fastapi import APIRouter, Depends, File, HTTPException, Query as Param, Req
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy import func, select, text
 from app import models
-from app.schemas import (AccessUpdate, ContextPacket, ContextQuery, EmployeeState, EntityReview, GraphView, Identity,
-                         JobView, KnowledgeResponse, Login, Page, Query, Reassignment, RecordBatch, TokenResponse)
+from app.schemas import (
+    AccessUpdate,
+    ContextPacket,
+    ContextQuery,
+    DashboardSummary,
+    DecisionEvidence,
+    DecisionView,
+    EmployeeState,
+    EntityReview,
+    GraphView,
+    Identity,
+    OwnershipResult,
+    JobView,
+    KnowledgeResponse,
+    Login,
+    Page,
+    Query,
+    Reassignment,
+    RecordBatch,
+    TokenResponse,
+)
 from app.security import authenticate, issue_token, require_admin, require_scope, token_user
 from app.services.context import retrieve_context
 from app.services.entity_resolution import normalize
@@ -29,7 +48,9 @@ def database(request: Request):
         yield db
 
 
-def identity(request: Request, credentials: HTTPAuthorizationCredentials | None = Depends(bearer), db=Depends(database)):
+def identity(
+    request: Request, credentials: HTTPAuthorizationCredentials | None = Depends(bearer), db=Depends(database)
+):
     if credentials is None or credentials.scheme.lower() != "bearer":
         raise HTTPException(401, "Authentication required", headers={"WWW-Authenticate": "Bearer"})
     return token_user(db, credentials.credentials, request.app.state.settings)
@@ -57,7 +78,7 @@ def history_reader(user=Depends(identity)):
 
 
 def page(items, offset, limit):
-    return Page(items=items[offset:offset+limit], total=len(items), offset=offset, limit=limit)
+    return Page(items=items[offset : offset + limit], total=len(items), offset=offset, limit=limit)
 
 
 def job_view(job):
@@ -77,8 +98,12 @@ def decision_bundle(db, user, as_of=None, project_id=None):
 
 @router.get("/", tags=["health"])
 def root():
-    return {"service": "The Missing Context", "version": "0.1.0", "documentation": "/docs",
-            "description": "Evidence-backed organizational memory for employees and configured AI agents."}
+    return {
+        "service": "Lore",
+        "version": "0.1.0",
+        "documentation": "/docs",
+        "description": "Evidence-backed organizational memory for employees and configured AI agents.",
+    }
 
 
 @router.get("/health", tags=["health"])
@@ -91,11 +116,16 @@ def ready(request: Request, db=Depends(database)):
     try:
         db.execute(text("SELECT 1"))
         enabled = request.app.state.graph.ping()
-        pending = db.scalar(select(func.count()).select_from(models.GraphOutbox).where(models.GraphOutbox.status != "SYNCED"))
+        pending = db.scalar(
+            select(func.count()).select_from(models.GraphOutbox).where(models.GraphOutbox.status != "SYNCED")
+        )
         if enabled and pending:
             raise HTTPException(503, "Knowledge graph synchronization is pending")
-        return {"status": "ready", "database": db.bind.dialect.name,
-                "graph": "ready" if enabled else "disabled (local development)"}
+        return {
+            "status": "ready",
+            "database": db.bind.dialect.name,
+            "graph": "ready" if enabled else "disabled (local development)",
+        }
     except HTTPException:
         raise
     except Exception:
@@ -123,13 +153,21 @@ def login(body: Login, request: Request, db=Depends(database)):
     db.add(models.AuditLog(actor_id=user.id, action="auth.login"))
     db.commit()
     settings = request.app.state.settings
-    return TokenResponse(access_token=issue_token(user, settings), expires_in=settings.token_minutes*60)
+    return TokenResponse(access_token=issue_token(user, settings), expires_in=settings.token_minutes * 60)
 
 
 @router.get("/api/auth/me", response_model=Identity, tags=["authentication"])
 def me(user=Depends(identity)):
-    return Identity(user_id=user.id, username=user.username, viewer_role=user.viewer_role, employee_id=user.employee_id,
-                    is_admin=user.is_admin, is_agent=user.is_agent, scopes=user.scopes, project_ids=user.project_ids)
+    return Identity(
+        user_id=user.id,
+        username=user.username,
+        viewer_role=user.viewer_role,
+        employee_id=user.employee_id,
+        is_admin=user.is_admin,
+        is_agent=user.is_agent,
+        scopes=user.scopes,
+        project_ids=user.project_ids,
+    )
 
 
 @router.post("/api/ingestion/upload", response_model=JobView, tags=["ingestion"])
@@ -153,7 +191,9 @@ async def upload(request: Request, file: UploadFile = File(...), user=Depends(ad
 @router.post("/api/ingestion/records", response_model=JobView, tags=["ingestion"])
 def records(body: RecordBatch, user=Depends(admin), db=Depends(database)):
     job = import_records(db, body.records)
-    db.add(models.AuditLog(actor_id=user.id, action="ingestion.records", target_id=job.id, details=job.counts))
+    db.add(
+        models.AuditLog(actor_id=user.id, action="ingestion.records", target_id=job.id, details=job.counts)
+    )
     db.commit()
     return job_view(job)
 
@@ -172,32 +212,57 @@ def retry_graph(request: Request, user=Depends(admin), db=Depends(database)):
 
 
 @router.get("/api/projects", response_model=Page, tags=["knowledge"])
-def projects(offset: int = Param(0, ge=0), limit: int = Param(50, ge=1, le=100), user=Depends(reader), db=Depends(database)):
+def projects(
+    offset: int = Param(0, ge=0),
+    limit: int = Param(50, ge=1, le=100),
+    user=Depends(reader),
+    db=Depends(database),
+):
     ids = {s.project_id for s in authorized_sources(db, user)}
-    rows = [{"project_id": p.id, "name": p.name} for p in db.scalars(select(models.Project).where(models.Project.id.in_(ids)).order_by(models.Project.id))]
+    rows = [
+        {"project_id": p.id, "name": p.name}
+        for p in db.scalars(
+            select(models.Project).where(models.Project.id.in_(ids)).order_by(models.Project.id)
+        )
+    ]
     return page(rows, offset, limit)
 
 
 @router.post("/api/knowledge/query", response_model=KnowledgeResponse, tags=["knowledge"])
 def knowledge(body: Query, request: Request, user=Depends(reader), db=Depends(database)):
     result = resolve(db, user, body, request.app.state.graph)
-    db.add(models.AuditLog(actor_id=user.id, action="knowledge.query", details={"status": result.resolution_status.value}))
+    db.add(
+        models.AuditLog(
+            actor_id=user.id, action="knowledge.query", details={"status": result.resolution_status.value}
+        )
+    )
     db.commit()
     return result
 
 
 @router.get("/api/decisions", response_model=Page, tags=["decisions"])
-def decisions(project_id: str | None = None, topic: str | None = None, as_of: str | None = None,
-              include_history: bool = False, offset: int = Param(0, ge=0), limit: int = Param(50, ge=1, le=100),
-              user=Depends(history_reader), db=Depends(database)):
+def decisions(
+    project_id: str | None = None,
+    topic: str | None = None,
+    as_of: str | None = None,
+    include_history: bool = False,
+    offset: int = Param(0, ge=0),
+    limit: int = Param(50, ge=1, le=100),
+    user=Depends(history_reader),
+    db=Depends(database),
+):
     _, current, _, views, _, _ = decision_bundle(db, user, as_of, project_id)
     current_ids = {d.id for d in current}
-    rows = [v.model_dump() for v in views.values() if (include_history or v.decision_id in current_ids) and
-            (not topic or v.topic == topic.lower().strip())]
+    rows = [
+        v.model_dump()
+        for v in views.values()
+        if (include_history or v.decision_id in current_ids)
+        and (not topic or v.topic == topic.lower().strip())
+    ]
     return page(sorted(rows, key=lambda r: r["decision_id"]), offset, limit)
 
 
-@router.get("/api/decisions/{decision_id}", tags=["decisions"])
+@router.get("/api/decisions/{decision_id}", response_model=DecisionView, tags=["decisions"])
 def decision(decision_id: str, as_of: str | None = None, user=Depends(history_reader), db=Depends(database)):
     _, _, _, views, _, _ = decision_bundle(db, user, as_of)
     if decision_id not in views:
@@ -206,41 +271,70 @@ def decision(decision_id: str, as_of: str | None = None, user=Depends(history_re
 
 
 @router.get("/api/decisions/{decision_id}/history", response_model=Page, tags=["decisions"])
-def history(decision_id: str, as_of: str | None = None, offset: int = Param(0, ge=0), limit: int = Param(50, ge=1, le=100),
-            user=Depends(history_reader), db=Depends(database)):
+def history(
+    decision_id: str,
+    as_of: str | None = None,
+    offset: int = Param(0, ge=0),
+    limit: int = Param(50, ge=1, le=100),
+    user=Depends(history_reader),
+    db=Depends(database),
+):
     _, _, _, views, _, _ = decision_bundle(db, user, as_of)
     if decision_id not in views:
         raise HTTPException(404, "Resource not found")
     target = views[decision_id]
-    rows = [v.model_dump() for v in views.values() if (v.project_id, v.topic) == (target.project_id, target.topic)]
+    rows = [
+        v.model_dump() for v in views.values() if (v.project_id, v.topic) == (target.project_id, target.topic)
+    ]
     return page(sorted(rows, key=lambda r: (r["valid_from"] or "", r["decision_id"])), offset, limit)
 
 
-@router.get("/api/decisions/{decision_id}/evidence", tags=["decisions"])
+@router.get("/api/decisions/{decision_id}/evidence", response_model=DecisionEvidence, tags=["decisions"])
 def evidence(decision_id: str, as_of: str | None = None, user=Depends(history_reader), db=Depends(database)):
     sources, _, _, views, _, _ = decision_bundle(db, user, as_of)
     if decision_id not in views:
         raise HTTPException(404, "Resource not found")
-    return {"decision_id": decision_id, "evidence": [evidence_view(sources[sid]) for sid in views[decision_id].source_ids]}
+    return {
+        "decision_id": decision_id,
+        "evidence": [evidence_view(sources[sid]) for sid in views[decision_id].source_ids],
+    }
 
 
 @router.get("/api/conflicts", response_model=Page, tags=["knowledge"])
-def conflicts(project_id: str | None = None, as_of: str | None = None, offset: int = Param(0, ge=0), limit: int = Param(50, ge=1, le=100),
-              user=Depends(reader), db=Depends(database)):
+def conflicts(
+    project_id: str | None = None,
+    as_of: str | None = None,
+    offset: int = Param(0, ge=0),
+    limit: int = Param(50, ge=1, le=100),
+    user=Depends(reader),
+    db=Depends(database),
+):
     from app.services.conflicts import detect_conflicts
+
     _, current, verified, _, states, _ = decision_bundle(db, user, as_of, project_id)
     return page(detect_conflicts(current, verified, states), offset, limit)
 
 
 @router.get("/api/graph", response_model=GraphView, tags=["graph"])
-def graph(request: Request, project_id: str | None = None, limit: int = Param(100, ge=1, le=500),
-          user=Depends(reader), db=Depends(database)):
+def graph(
+    request: Request,
+    project_id: str | None = None,
+    limit: int = Param(100, ge=1, le=500),
+    user=Depends(reader),
+    db=Depends(database),
+):
     return graph_view(db, user, request.app.state.graph, project_id=project_id, limit=limit)
 
 
 @router.get("/api/graph/entity/{entity_id}", response_model=GraphView, tags=["graph"])
-def entity(entity_id: str, request: Request, depth: int = Param(2, ge=1, le=3), limit: int = Param(100, ge=1, le=500),
-           user=Depends(reader), db=Depends(database)):
+def entity(
+    entity_id: str,
+    request: Request,
+    depth: int = Param(2, ge=1, le=3),
+    limit: int = Param(100, ge=1, le=500),
+    user=Depends(reader),
+    db=Depends(database),
+):
     result = graph_view(db, user, request.app.state.graph, entity_id=entity_id, depth=depth, limit=limit)
     if not result.nodes:
         raise HTTPException(404, "Resource not found")
@@ -248,8 +342,13 @@ def entity(entity_id: str, request: Request, depth: int = Param(2, ge=1, le=3), 
 
 
 @router.get("/api/projects/{project_id}/graph", response_model=GraphView, tags=["graph"])
-def project_graph(project_id: str, request: Request, limit: int = Param(100, ge=1, le=500),
-                  user=Depends(reader), db=Depends(database)):
+def project_graph(
+    project_id: str,
+    request: Request,
+    limit: int = Param(100, ge=1, le=500),
+    user=Depends(reader),
+    db=Depends(database),
+):
     return graph_view(db, user, request.app.state.graph, project_id=project_id, limit=limit)
 
 
@@ -264,11 +363,16 @@ def context_schema(user=Depends(context_reader)):
 
 
 @router.get("/api/ownership/orphaned", response_model=Page, tags=["ownership"])
-def orphaned_ownership(offset: int = Param(0, ge=0), limit: int = Param(50, ge=1, le=100), user=Depends(reader), db=Depends(database)):
+def orphaned_ownership(
+    offset: int = Param(0, ge=0),
+    limit: int = Param(50, ge=1, le=100),
+    user=Depends(reader),
+    db=Depends(database),
+):
     return page(orphaned(db, user), offset, limit)
 
 
-@router.post("/api/ownership/reassign", tags=["ownership"])
+@router.post("/api/ownership/reassign", response_model=OwnershipResult, tags=["ownership"])
 def ownership_reassign(body: Reassignment, user=Depends(admin), db=Depends(database)):
     return reassign(db, user, body)
 
@@ -279,7 +383,14 @@ def update_employee(employee_id: str, body: EmployeeState, user=Depends(admin), 
     if not employee:
         raise HTTPException(404, "Resource not found")
     employee.active = body.active
-    db.add(models.AuditLog(actor_id=user.id, action="employee.set_active", target_id=employee_id, details={"active": body.active}))
+    db.add(
+        models.AuditLog(
+            actor_id=user.id,
+            action="employee.set_active",
+            target_id=employee_id,
+            details={"active": body.active},
+        )
+    )
     db.commit()
     return {"employee_id": employee_id, "active": employee.active}
 
@@ -288,9 +399,15 @@ def update_employee(employee_id: str, body: EmployeeState, user=Depends(admin), 
 def review_entity(body: EntityReview, user=Depends(admin), db=Depends(database)):
     if not db.get(models.Project, body.project_id) or not db.get(models.Employee, body.employee_id):
         raise HTTPException(422, "Invalid entity reference")
-    db.merge(models.EntityCorrection(alias=normalize(body.alias), project_id=body.project_id, employee_id=body.employee_id))
+    db.merge(
+        models.EntityCorrection(
+            alias=normalize(body.alias), project_id=body.project_id, employee_id=body.employee_id
+        )
+    )
     affected = []
-    for source in db.scalars(select(models.SourceRecord).where(models.SourceRecord.project_id == body.project_id)):
+    for source in db.scalars(
+        select(models.SourceRecord).where(models.SourceRecord.project_id == body.project_id)
+    ):
         unresolved = source.raw.get("original", {}).get("unresolved_references", {})
         decision = db.scalar(select(models.Decision).where(models.Decision.primary_source_id == source.id))
         for field, reference in unresolved.items():
@@ -310,20 +427,38 @@ def review_entity(body: EntityReview, user=Depends(admin), db=Depends(database))
             if outbox:
                 outbox.status = "PENDING"
                 outbox.generation += 1
-    db.add(models.AuditLog(actor_id=user.id, action="entity.review", target_id=body.employee_id,
-                          details={"project_id": body.project_id, "alias": body.alias}))
+    db.add(
+        models.AuditLog(
+            actor_id=user.id,
+            action="entity.review",
+            target_id=body.employee_id,
+            details={"project_id": body.project_id, "alias": body.alias},
+        )
+    )
     db.flush()
     from app.services.extraction import extract_project
+
     extract_project(db, body.project_id)
     db.commit()
     return {"status": "reviewed", "employee_id": body.employee_id, "source_ids": sorted(set(affected))}
 
 
 @router.get("/api/extraction/review", response_model=Page, tags=["extraction"])
-def extraction_review(offset: int = Param(0, ge=0), limit: int = Param(50, ge=1, le=100), user=Depends(admin), db=Depends(database)):
+def extraction_review(
+    offset: int = Param(0, ge=0),
+    limit: int = Param(50, ge=1, le=100),
+    user=Depends(admin),
+    db=Depends(database),
+):
     sources = {s.id: s for s in authorized_sources(db, user)}
-    rows = [{"source_id": source.id, "unresolved_references": source.raw.get("original", {}).get("unresolved_references", {})}
-            for source in sources.values() if source.raw.get("original", {}).get("unresolved_references")]
+    rows = [
+        {
+            "source_id": source.id,
+            "unresolved_references": source.raw.get("original", {}).get("unresolved_references", {}),
+        }
+        for source in sources.values()
+        if source.raw.get("original", {}).get("unresolved_references")
+    ]
     return page(rows, offset, limit)
 
 
@@ -338,24 +473,48 @@ def update_source_access(source_id: str, body: AccessUpdate, user=Depends(admin)
             raise HTTPException(422, "Unknown user reference")
     previous = {"visibility": source.visibility, "allowed_user_ids": source.allowed_user_ids}
     source.visibility, source.allowed_user_ids = body.visibility, body.allowed_user_ids
-    db.add(models.AuditLog(actor_id=user.id, action="source.access", target_id=source_id,
-                          details={"previous": previous, "new": body.model_dump()}))
+    db.add(
+        models.AuditLog(
+            actor_id=user.id,
+            action="source.access",
+            target_id=source_id,
+            details={"previous": previous, "new": body.model_dump()},
+        )
+    )
     db.commit()
-    return {"source_id": source_id, "visibility": source.visibility, "allowed_user_ids": source.allowed_user_ids}
+    return {
+        "source_id": source_id,
+        "visibility": source.visibility,
+        "allowed_user_ids": source.allowed_user_ids,
+    }
 
 
-@router.get("/api/dashboard/summary", tags=["dashboard"])
+@router.get("/api/dashboard/summary", response_model=DashboardSummary, tags=["dashboard"])
 def summary(user=Depends(reader), db=Depends(database)):
     sources, current, verified, _, states, _ = decision_bundle(db, user)
     from app.services.conflicts import detect_conflicts
+
     conflicts = detect_conflicts(current, verified, states)
-    return {"accessible_records": len(sources), "accessible_projects": len({s.project_id for s in sources.values()}),
-            "current_decisions": len(current), "unresolved_conflicts": sum(not c["resolved"] for c in conflicts),
-            "ownership_gaps": len(orphaned(db, user))}
+    return {
+        "accessible_records": len(sources),
+        "accessible_projects": len({s.project_id for s in sources.values()}),
+        "current_decisions": len(current),
+        "unresolved_conflicts": sum(not c["resolved"] for c in conflicts),
+        "ownership_gaps": len(orphaned(db, user)),
+    }
 
 
 @router.get("/api/evaluation/results", response_model=Page, tags=["evaluation"])
-def evaluation(offset: int = Param(0, ge=0), limit: int = Param(20, ge=1, le=100), user=Depends(admin), db=Depends(database)):
-    items = [{"id": row.id, "created_at": iso(row.created_at), "metrics": row.metrics}
-             for row in db.scalars(select(models.EvaluationResult).order_by(models.EvaluationResult.created_at.desc()))]
+def evaluation(
+    offset: int = Param(0, ge=0),
+    limit: int = Param(20, ge=1, le=100),
+    user=Depends(admin),
+    db=Depends(database),
+):
+    items = [
+        {"id": row.id, "created_at": iso(row.created_at), "metrics": row.metrics}
+        for row in db.scalars(
+            select(models.EvaluationResult).order_by(models.EvaluationResult.created_at.desc())
+        )
+    ]
     return page(items, offset, limit)

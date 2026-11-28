@@ -14,15 +14,29 @@ def orphaned(db, user):
     for d in current:
         employee = db.get(Employee, d.owner_id) if d.owner_id else None
         if not employee or not employee.active:
-            result.append({"entity_id": d.id, "kind": "decision", "owner_id": d.owner_id,
-                           "reason": "inactive_owner" if employee else "missing_owner", "source_ids": d.source_ids})
+            result.append(
+                {
+                    "entity_id": d.id,
+                    "kind": "decision",
+                    "owner_id": d.owner_id,
+                    "reason": "inactive_owner" if employee else "missing_owner",
+                    "source_ids": d.source_ids,
+                }
+            )
     for task in db.scalars(select(Task).where(Task.source_id.in_(sources))):
         if sources[task.source_id].status in {"DONE", "CANCELLED", "CLOSED"}:
             continue
         employee = db.get(Employee, task.owner_id) if task.owner_id else None
         if not employee or not employee.active:
-            result.append({"entity_id": task.source_id, "kind": "task", "owner_id": task.owner_id,
-                           "reason": "inactive_owner" if employee else "missing_owner", "source_ids": [task.source_id]})
+            result.append(
+                {
+                    "entity_id": task.source_id,
+                    "kind": "task",
+                    "owner_id": task.owner_id,
+                    "reason": "inactive_owner" if employee else "missing_owner",
+                    "source_ids": [task.source_id],
+                }
+            )
     return result
 
 
@@ -40,8 +54,14 @@ def reassign(db, user, request):
         raise HTTPException(422, "An active employee is required")
     previous = target.owner_id
     target.owner_id = employee.id
-    db.add(AuditLog(actor_id=user.id, action="ownership.reassign", target_id=request.entity_id,
-                    details={"previous_owner": previous, "new_owner": employee.id, "reason": request.reason}))
+    db.add(
+        AuditLog(
+            actor_id=user.id,
+            action="ownership.reassign",
+            target_id=request.entity_id,
+            details={"previous_owner": previous, "new_owner": employee.id, "reason": request.reason},
+        )
+    )
     db.flush()
     source_id = target.primary_source_id if isinstance(target, Decision) else target.source_id
     source = sources[source_id]

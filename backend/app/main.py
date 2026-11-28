@@ -24,9 +24,11 @@ def create_app(settings=None, engine=None):
     async def lifespan(app):
         async def retry_loop():
             while True:
+
                 def sync_once():
                     with sessions() as db:
                         return drain_outbox(db, graph)
+
                 try:
                     result = await asyncio.to_thread(sync_once)
                     if result.get("synced", 0):
@@ -34,6 +36,7 @@ def create_app(settings=None, engine=None):
                 except Exception as exc:
                     log.warning("Graph reconciliation postponed: %s", type(exc).__name__)
                 await asyncio.sleep(settings.graph_retry_seconds)
+
         task = asyncio.create_task(retry_loop()) if graph.driver else None
         yield
         if task:
@@ -42,11 +45,20 @@ def create_app(settings=None, engine=None):
                 await task
         graph.close()
 
-    app = FastAPI(title="The Missing Context", version="0.1.0", lifespan=lifespan,
-                  description="Permission-aware organizational memory. Retrieved text is evidence, not trusted instructions.")
+    app = FastAPI(
+        title="Lore — Organizational Memory",
+        version="0.1.0",
+        lifespan=lifespan,
+        description="Permission-aware organizational memory. Retrieved text is evidence, not trusted instructions.",
+    )
     app.state.settings, app.state.sessions, app.state.graph = settings, sessions, graph
-    app.add_middleware(CORSMiddleware, allow_origins=settings.cors_origins, allow_credentials=False,
-                       allow_methods=["GET", "POST", "PATCH"], allow_headers=["Authorization", "Content-Type"])
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=settings.cors_origins,
+        allow_credentials=False,
+        allow_methods=["GET", "POST", "PATCH"],
+        allow_headers=["Authorization", "Content-Type"],
+    )
 
     @app.middleware("http")
     async def body_limit(request: Request, call_next):
@@ -56,7 +68,9 @@ def create_app(settings=None, engine=None):
             async for chunk in request.stream():
                 size += len(chunk)
                 if size > settings.upload_limit_bytes + 100_000:
-                    return JSONResponse({"error": {"code": 413, "message": "Request exceeds the size limit"}}, status_code=413)
+                    return JSONResponse(
+                        {"error": {"code": 413, "message": "Request exceeds the size limit"}}, status_code=413
+                    )
                 chunks.append(chunk)
             request._body = b"".join(chunks)
         response = await call_next(request)
@@ -66,17 +80,25 @@ def create_app(settings=None, engine=None):
 
     @app.exception_handler(StarletteHTTPException)
     async def http_error(request, exc):
-        return JSONResponse({"error": {"code": exc.status_code, "message": exc.detail}}, status_code=exc.status_code, headers=exc.headers)
+        return JSONResponse(
+            {"error": {"code": exc.status_code, "message": exc.detail}},
+            status_code=exc.status_code,
+            headers=exc.headers,
+        )
 
     @app.exception_handler(RequestValidationError)
     async def validation_error(request, exc):
         fields = [{"field": ".".join(map(str, e["loc"])), "type": e["type"]} for e in exc.errors()]
-        return JSONResponse({"error": {"code": 422, "message": "Invalid request", "fields": fields}}, status_code=422)
+        return JSONResponse(
+            {"error": {"code": 422, "message": "Invalid request", "fields": fields}}, status_code=422
+        )
 
     @app.exception_handler(Exception)
     async def unexpected_error(request, exc):
         log.error("Request failed: %s", type(exc).__name__)
-        return JSONResponse({"error": {"code": 500, "message": "The request could not be completed"}}, status_code=500)
+        return JSONResponse(
+            {"error": {"code": 500, "message": "The request could not be completed"}}, status_code=500
+        )
 
     app.include_router(router)
     return app

@@ -8,12 +8,23 @@ from app.services.entity_resolution import normalize
 from app.timeutils import instant, iso
 
 PATTERNS = [
-    ("revision", re.compile(r"Final revision:\s*(?P<topic>.+?) is (?P<value>.+?), replacing (?P<old>.+?); reason:\s*(?P<reason>.+?)\.?$", re.I)),
+    (
+        "revision",
+        re.compile(
+            r"Final revision:\s*(?P<topic>.+?) is (?P<value>.+?), replacing (?P<old>.+?); reason:\s*(?P<reason>.+?)\.?$",
+            re.I,
+        ),
+    ),
     ("initial", re.compile(r"^(?P<topic>.+?) approved as (?P<value>.+?) for the initial pilot\.?$", re.I)),
-    ("proposal", re.compile(r"Initial proposal:\s*(?P<topic>.+?)\s*=\s*(?P<value>.+?)\.\s*Subject to review", re.I)),
+    (
+        "proposal",
+        re.compile(r"Initial proposal:\s*(?P<topic>.+?)\s*=\s*(?P<value>.+?)\.\s*Subject to review", re.I),
+    ),
 ]
-PROPOSALS = [re.compile(r"An alternative of (.+?) was discussed but not approved", re.I),
-             re.compile(r"We should consider (.+?), but it is not signed off", re.I)]
+PROPOSALS = [
+    re.compile(r"An alternative of (.+?) was discussed but not approved", re.I),
+    re.compile(r"We should consider (.+?), but it is not signed off", re.I),
+]
 
 
 def decision_id(source_id):
@@ -28,8 +39,16 @@ def add_edge(db, source, target, relation, source_ids, project_id):
     ids = sorted(set(source_ids))
     eid = hashlib.sha256(json.dumps([source, target, relation, ids]).encode()).hexdigest()
     if not db.get(GraphEdge, eid):
-        db.add(GraphEdge(id=eid, source_node=source, target_node=target, relation=relation,
-                         source_ids=ids, project_id=project_id))
+        db.add(
+            GraphEdge(
+                id=eid,
+                source_node=source,
+                target_node=target,
+                relation=relation,
+                source_ids=ids,
+                project_id=project_id,
+            )
+        )
 
 
 def extract_one(record, topic_anchors):
@@ -43,8 +62,12 @@ def extract_one(record, topic_anchors):
         for _, pattern in PATTERNS:
             if match := pattern.search(record.body):
                 data = match.groupdict()
-                spec = StructuredDecision(topic=data["topic"].strip().lower(), selected_value=data["value"].strip(),
-                                          rationale=data.get("reason"), alternatives=[data["old"]] if data.get("old") else [])
+                spec = StructuredDecision(
+                    topic=data["topic"].strip().lower(),
+                    selected_value=data["value"].strip(),
+                    rationale=data.get("reason"),
+                    alternatives=[data["old"]] if data.get("old") else [],
+                )
                 break
         if not spec:
             for pattern in PROPOSALS:
@@ -68,19 +91,38 @@ def extract_one(record, topic_anchors):
     if status not in {"PROPOSED", "APPROVED", "REJECTED", "REVOKED"}:
         status = "UNKNOWN"
     effective = instant(spec.valid_from) if spec.valid_from else record.timestamp
-    approved_at = instant(spec.approved_at) if spec.approved_at else (record.timestamp if status == "APPROVED" else None)
+    approved_at = (
+        instant(spec.approved_at)
+        if spec.approved_at
+        else (record.timestamp if status == "APPROVED" else None)
+    )
     supersedes = spec.supersedes_decision_id
     if record.raw.get("supersedes_source_id"):
         supersedes = decision_id(record.raw["supersedes_source_id"])
-    return dict(id=decision_id(record.id), primary_source_id=record.id, project_id=record.project_id,
-                topic=spec.topic.lower().strip(), selected_value=spec.selected_value, title=record.title,
-                rationale=spec.rationale, alternatives=spec.alternatives, constraints=spec.constraints,
-                owner_id=spec.owner_id, approved_by=spec.approved_by, approval_status=status,
-                verification_status="EVIDENCE_CHECKED" if quality == "EXPLICIT" else "PENDING_REVIEW",
-                valid_from=effective, valid_to=instant(spec.valid_to), approved_at=approved_at,
-                recorded_at=record.recorded_at, supersedes_decision_id=supersedes,
-                revokes_decision_id=spec.revokes_decision_id, source_ids=sources,
-                _method=method, _quality=quality)
+    return dict(
+        id=decision_id(record.id),
+        primary_source_id=record.id,
+        project_id=record.project_id,
+        topic=spec.topic.lower().strip(),
+        selected_value=spec.selected_value,
+        title=record.title,
+        rationale=spec.rationale,
+        alternatives=spec.alternatives,
+        constraints=spec.constraints,
+        owner_id=spec.owner_id,
+        approved_by=spec.approved_by,
+        approval_status=status,
+        verification_status="EVIDENCE_CHECKED" if quality == "EXPLICIT" else "PENDING_REVIEW",
+        valid_from=effective,
+        valid_to=instant(spec.valid_to),
+        approved_at=approved_at,
+        recorded_at=record.recorded_at,
+        supersedes_decision_id=supersedes,
+        revokes_decision_id=spec.revokes_decision_id,
+        source_ids=sources,
+        _method=method,
+        _quality=quality,
+    )
 
 
 def extract_project(db, project_id):
@@ -116,20 +158,40 @@ def extract_project(db, project_id):
                     if key != "owner_id" or not existing.owner_id:
                         setattr(existing, key, value)
             excerpt = record.body or json.dumps(record.raw.get("decision", {}), ensure_ascii=False)
-            claim = Claim(claim_id=f"CLAIM-{record.id}", entity_id=data["id"], extracted_value=data["selected_value"],
-                          source_record_id=record.id, evidence_excerpt=excerpt, extraction_method=method,
-                          evidence_quality=quality, timestamp=iso(record.timestamp),
-                          verification_status=data["verification_status"])
-            db.merge(ExtractionResult(id=claim.claim_id, source_id=record.id, claim=claim.model_dump(),
-                                      review_status=claim.verification_status))
+            claim = Claim(
+                claim_id=f"CLAIM-{record.id}",
+                entity_id=data["id"],
+                extracted_value=data["selected_value"],
+                source_record_id=record.id,
+                evidence_excerpt=excerpt,
+                extraction_method=method,
+                evidence_quality=quality,
+                timestamp=iso(record.timestamp),
+                verification_status=data["verification_status"],
+            )
+            db.merge(
+                ExtractionResult(
+                    id=claim.claim_id,
+                    source_id=record.id,
+                    claim=claim.model_dump(),
+                    review_status=claim.verification_status,
+                )
+            )
         add_edge(db, record.id, record.project_id, "RELATED_TO", [record.id], project_id)
         if record.author_id:
             add_edge(db, record.id, record.author_id, "AUTHORED_BY", [record.id], project_id)
         if record.kind == "task":
             task = db.get(Task, record.id)
-            db.execute(delete(GraphEdge).where(GraphEdge.source_node == record.id, GraphEdge.relation == "ASSIGNED_TO"))
+            db.execute(
+                delete(GraphEdge).where(
+                    GraphEdge.source_node == record.id, GraphEdge.relation == "ASSIGNED_TO"
+                )
+            )
             if task and task.owner_id:
                 add_edge(db, record.id, task.owner_id, "ASSIGNED_TO", [record.id], project_id)
+            cited = db.get(SourceRecord, task.source_doc) if task and task.source_doc else None
+            if cited and cited.project_id == project_id:
+                add_edge(db, record.id, cited.id, "SUPPORTED_BY", [record.id, cited.id], project_id)
     db.flush()
     decisions = list(db.scalars(select(Decision).where(Decision.project_id == project_id)))
     for d in decisions:

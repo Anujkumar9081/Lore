@@ -6,8 +6,19 @@ import pandas as pd
 from openpyxl import load_workbook
 from pydantic import ValidationError
 from sqlalchemy import select, delete
-from app.models import (AccessPolicy, Document, Employee, GraphOutbox, IngestionJob, Meeting, Message,
-                        Project, Role, SourceRecord, Task)
+from app.models import (
+    AccessPolicy,
+    Document,
+    Employee,
+    GraphOutbox,
+    IngestionJob,
+    Meeting,
+    Message,
+    Project,
+    Role,
+    SourceRecord,
+    Task,
+)
 from app.schemas import RecordInput
 from app.services.embeddings import embed
 from app.services.entity_resolution import resolve_employee
@@ -70,23 +81,37 @@ def import_records(db, records, issues=None):
         try:
             record = RecordInput.model_validate(record)
             input_data = record.model_dump(mode="json")
-            checksum = hashlib.sha256(json.dumps(input_data, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
+            checksum = hashlib.sha256(
+                json.dumps(input_data, sort_keys=True, ensure_ascii=False).encode()
+            ).hexdigest()
             old = db.get(SourceRecord, record.id)
             if old:
                 if old.checksum != checksum:
-                    raise ValueError("ID already exists with different content; submit a new correction record with an explicit supersedes link")
+                    raise ValueError(
+                        "ID already exists with different content; submit a new correction record with an explicit supersedes link"
+                    )
                 counts["duplicates"] += 1
                 continue
             validate_references(db, record)
             data = record.model_dump(mode="json")
             data["_input"] = input_data
             status = record.status.strip().upper().replace(" ", "_")
-            source = SourceRecord(id=record.id, kind=record.kind, project_id=record.project_id,
-                                  title=record.title or f"{record.kind.title()} {record.id}", body=record.body,
-                                  status=status, author_id=record.author_id, visibility=record.visibility.strip(),
-                                  allowed_user_ids=record.allowed_user_ids, timestamp=instant(record.timestamp),
-                                  recorded_at=instant(record.recorded_at or record.timestamp), raw=data,
-                                  checksum=checksum, embedding=embed(record.title + " " + record.body))
+            source = SourceRecord(
+                id=record.id,
+                kind=record.kind,
+                project_id=record.project_id,
+                title=record.title or f"{record.kind.title()} {record.id}",
+                body=record.body,
+                status=status,
+                author_id=record.author_id,
+                visibility=record.visibility.strip(),
+                allowed_user_ids=record.allowed_user_ids,
+                timestamp=instant(record.timestamp),
+                recorded_at=instant(record.recorded_at or record.timestamp),
+                raw=data,
+                checksum=checksum,
+                embedding=embed(record.title + " " + record.body),
+            )
             db.add(source)
             db.flush()
             if record.kind == "document":
@@ -96,8 +121,14 @@ def import_records(db, records, issues=None):
             elif record.kind == "meeting":
                 db.add(Meeting(source_id=record.id, chair_id=record.author_id))
             else:
-                db.add(Task(source_id=record.id, owner_id=record.owner_id, due_date=record.due_date,
-                            source_doc=record.source_doc))
+                db.add(
+                    Task(
+                        source_id=record.id,
+                        owner_id=record.owner_id,
+                        due_date=record.due_date,
+                        source_doc=record.source_doc,
+                    )
+                )
             db.add(GraphOutbox(source_id=record.id))
             affected.add(record.project_id)
             counts["inserted"] += 1
@@ -170,7 +201,13 @@ def import_workbook(db, file, mapping_path=None):
                 if not existing:
                     db.add(Employee(**r))
                 elif existing.name != r["name"]:
-                    issues.append({"sheet": name, "row": i, "error": "Conflicting person ID; review the identity association"})
+                    issues.append(
+                        {
+                            "sheet": name,
+                            "row": i,
+                            "error": "Conflicting person ID; review the identity association",
+                        }
+                    )
             elif kind == "projects":
                 if not r.get("id") or not r.get("name"):
                     issues.append({"sheet": name, "row": i, "error": "Missing project ID or name"})
@@ -179,7 +216,9 @@ def import_workbook(db, file, mapping_path=None):
                 if not existing:
                     db.add(Project(**r))
                 elif existing.name != r["name"]:
-                    issues.append({"sheet": name, "row": i, "error": "Conflicting project ID; review the association"})
+                    issues.append(
+                        {"sheet": name, "row": i, "error": "Conflicting project ID; review the association"}
+                    )
             else:
                 if not r.get("role"):
                     continue
@@ -199,8 +238,15 @@ def import_workbook(db, file, mapping_path=None):
         if config["kind"] not in {"document", "message", "meeting", "task"}:
             continue
         for row in sheets[name]:
-            r = {key: row.get(column) for key, column in config["fields"].items() if row.get(column) is not None}
-            r.update(kind=config["kind"], original={str(k): v.isoformat() if hasattr(v, "isoformat") else v for k, v in row.items()})
+            r = {
+                key: row.get(column)
+                for key, column in config["fields"].items()
+                if row.get(column) is not None
+            }
+            r.update(
+                kind=config["kind"],
+                original={str(k): v.isoformat() if hasattr(v, "isoformat") else v for k, v in row.items()},
+            )
             for key in ["timestamp", "due_date", "recorded_at"]:
                 if hasattr(r.get(key), "isoformat"):
                     r[key] = r[key].isoformat()

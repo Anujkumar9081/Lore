@@ -4,10 +4,14 @@ from app.models import AccessPolicy, SourceRecord
 
 def allowed_source_ids(db, user, as_of=None, project_id=None) -> set[str]:
     """Read only ACL metadata before retrieving any source content or graph facts."""
-    visibilities = list(db.scalars(select(AccessPolicy.visibility).where(AccessPolicy.role == user.viewer_role)))
+    visibilities = list(
+        db.scalars(select(AccessPolicy.visibility).where(AccessPolicy.role == user.viewer_role))
+    )
     if not visibilities:
         return set()
-    stmt = select(SourceRecord.id, SourceRecord.allowed_user_ids).where(SourceRecord.visibility.in_(visibilities))
+    stmt = select(SourceRecord.id, SourceRecord.allowed_user_ids).where(
+        SourceRecord.visibility.in_(visibilities)
+    )
     if user.project_ids is not None:
         stmt = stmt.where(SourceRecord.project_id.in_(user.project_ids))
     if project_id:
