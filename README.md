@@ -43,7 +43,8 @@ Open **http://127.0.0.1:8000**. For frontend development, keep the backend runni
 - **Ask Lore:** submit a question, choose a project, or try the supplied current, historical, participant-data, and access-check examples. Expand evidence to read the actual source excerpt.
 - **Decisions:** browse current and previous decisions, with rationale, ownership, history, and evidence.
 - **Agent context:** preview the structured packet for a task, including constraints and unresolved questions.
-- **Knowledge graph:** load an authorized project graph, select a node, and explore its neighbors.
+- **Knowledge graph:** the selected project loads automatically. Start with focused connections, search for a record, drag cards or the canvas, zoom, and reset with Fit view. Animated lines show relationship direction; pause motion at any time. The details panel explains relationships in plain language and loads further neighbors on request.
+- **How data gets here:** explains workbook sheets, JSON ingestion, validation, storage, and permission-aware retrieval. Slack, Google Docs, and live meeting connectors are not implemented; message and meeting nodes come from imported records.
 - **Data & ownership** (Admin): import a workbook or typed records, inspect import results, deactivate or restore employees, and reassign orphaned responsibilities. These actions change the local backend data.
 
 Use **Inspect API response** to copy or download the actual JSON. Dates in the UI use IST. The account control signs out so you can compare roles; prior results are cleared when you switch accounts. Agent accounts see the context screen only.

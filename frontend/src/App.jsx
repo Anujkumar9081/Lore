@@ -1,3 +1,4 @@
+import DataGuide from "./DataGuide";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   BookOpen,
@@ -223,6 +224,12 @@ function Login({ onLogin, message }) {
 }
 
 const PAGES = {
+  sources: {
+    label: "How data gets here",
+    icon: Database,
+    title: "From source to answer.",
+    description: "Understand what Lore imports, stores, and retrieves.",
+  },
   ask: {
     label: "Ask Lore",
     icon: MessageSquareText,
@@ -335,7 +342,7 @@ function Dashboard({ user, token, onLogout, onExpired }) {
           {Object.entries(PAGES)
             .filter(
               ([key]) =>
-                (canRead || key === "context") &&
+                (canRead || key === "context" || key === "sources") &&
                 (key !== "admin" || user.is_admin),
             )
             .map(([key, page]) => (
@@ -460,6 +467,7 @@ function Dashboard({ user, token, onLogout, onExpired }) {
               </div>
             </div>
           )}
+          {view === "sources" && <DataGuide />}
           {view === "ask" && <AskPage {...props} />}
           {view === "decisions" && (
             <DecisionsPage {...props} revision={revision} />

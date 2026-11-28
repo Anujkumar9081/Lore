@@ -144,3 +144,78 @@ test("small screens remain usable and sessions survive reload", async ({
     .click();
   await expect(page.locator(".answer-text")).toContainText("CockroachDB");
 });
+
+test("graph supports search, focus, zoom, dragging and motion controls", async ({
+  page,
+}) => {
+  await login(page);
+  await page
+    .getByRole("button", { name: "Knowledge graph", exact: true })
+    .click();
+  await expect(page.locator(".explorer-node").first()).toBeVisible();
+  const initialZoom = await page.getByLabel("Graph zoom").innerText();
+  await page.getByRole("button", { name: "Zoom in", exact: true }).click();
+  await expect(page.getByLabel("Graph zoom")).not.toHaveText(initialZoom);
+  await page.getByRole("button", { name: "Fit view", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Pause animation", exact: true })
+    .click();
+  await expect(page.locator(".flowing")).toHaveCount(0);
+  await page
+    .getByRole("button", { name: "Animate connections", exact: true })
+    .click();
+  await expect(page.locator(".flowing").first()).toBeVisible();
+  await page.getByLabel("Find a graph node").fill("DEMO-D2");
+  await page
+    .locator(".graph-search-results button")
+    .filter({ hasText: "Fictional approved" })
+    .click();
+  await expect(page.getByLabel("Selected node details")).toContainText(
+    "not a live Google Docs connection",
+  );
+  const focused = await page.locator(".graph-node").count();
+  await page.getByLabel("Focus connections").uncheck();
+  expect(await page.locator(".graph-node").count()).toBeGreaterThan(focused);
+  const node = page.locator(".graph-node.selected");
+  await node.scrollIntoViewIfNeeded();
+  const before = await node.getAttribute("transform");
+  const box = await node.boundingBox();
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(
+    box.x + box.width / 2 + 35,
+    box.y + box.height / 2 + 20,
+    { steps: 5 },
+  );
+  await page.mouse.up();
+  expect(await node.getAttribute("transform")).not.toBe(before);
+  await page.screenshot({
+    path: "test-results/graph-explorer.png",
+    fullPage: true,
+  });
+});
+
+test("data guide explains imported sources and no live connectors", async ({
+  page,
+}) => {
+  await login(page);
+  await page
+    .getByRole("button", { name: "How data gets here", exact: true })
+    .click();
+  await expect(
+    page.getByRole("heading", { name: "Your workbook is the source." }),
+  ).toBeVisible();
+  await expect(page.locator(".data-guide")).toContainText(
+    "No Slack account is connected",
+  );
+  await expect(page.locator(".data-guide")).toContainText(
+    "No Google Docs account is connected",
+  );
+  await expect(page.locator(".data-guide")).toContainText(
+    "does not record, transcribe, or join meetings",
+  );
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth),
+  ).toBeLessThanOrEqual(390);
+});

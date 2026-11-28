@@ -15,6 +15,7 @@ import {
   Users,
   X,
 } from "lucide-react";
+import GraphExplorer from "./GraphExplorer";
 import { asOfTimestamp, dateLabel, queryString } from "./api";
 import {
   BusyButton,
@@ -728,64 +729,30 @@ export function ContextPage({ call, project, setProject, projects }) {
   );
 }
 
-const NODE_COLORS = {
-  Project: "#155d50",
-  Decision: "#167357",
-  Proposal: "#a87519",
-  DecisionTopic: "#526ca2",
-  Employee: "#835fa8",
-  Document: "#567785",
-  Message: "#567785",
-  Meeting: "#567785",
-  Task: "#567785",
-  Reason: "#8c6648",
-  Constraint: "#8c6648",
-};
-function graphLayout(nodes) {
-  const group = (label) =>
-    label === "Project"
-      ? 0
-      : label === "DecisionTopic"
-        ? 1
-        : ["Decision", "Proposal"].includes(label)
-          ? 2
-          : ["Employee", "Reason", "Constraint"].includes(label)
-            ? 4
-            : 3;
-  const columns = Array.from({ length: 5 }, () => []);
-  nodes.forEach((node) => columns[group(node.label)].push(node));
-  const height = Math.max(
-    440,
-    Math.max(...columns.map((c) => c.length)) * 65 + 75,
-  );
-  const positions = new Map();
-  columns.forEach((column, i) =>
-    column.forEach((node, j) =>
-      positions.set(node.id, {
-        x: 20 + i * 218,
-        y: 40 + j * 65 + (height - 80 - column.length * 65) / 2,
-      }),
-    ),
-  );
-  return { positions, height };
-}
-
 export function GraphPage({ call, project, setProject, projects }) {
   const result = useRequest(call);
-  const [selected, setSelected] = useState(null);
   const data = result.trace?.data;
-  const layout = data ? graphLayout(data.nodes) : null;
   async function load(e) {
     e?.preventDefault();
-    setSelected(null);
     await result.run(
       project
         ? `/api/projects/${encodeURIComponent(project)}/graph?limit=80`
         : "/api/graph?limit=80",
     );
   }
+  useEffect(() => {
+    load();
+  }, [project, call]);
   return (
     <>
+      <div className="graph-explanation">
+        <h2>A map of the evidence.</h2>
+        <p>
+          Cards represent decisions, records, people, and reasons. Lines show
+          how they relate. Start with one decision, then select a connected card
+          to follow its story.
+        </p>
+      </div>
       <form className="panel filter-panel graph-filter" onSubmit={load}>
         <ProjectField
           projects={projects}
@@ -793,7 +760,7 @@ export function GraphPage({ call, project, setProject, projects }) {
           onChange={setProject}
         />
         <p className="muted">
-          Current accessible relationships, limited to 80 nodes.
+          Only records your account can access. Up to 80 nodes per load.
         </p>
         <BusyButton busy={result.busy} type="submit">
           <GitBranch size={17} />
@@ -803,154 +770,34 @@ export function GraphPage({ call, project, setProject, projects }) {
       <Notice>{result.error}</Notice>
       {data?.truncated && (
         <Notice tone="info">
-          This graph was limited in size. Select a node and explore its
-          neighbors for a closer view.
+          This is part of a larger graph. Select a node and choose Explore
+          neighbors to load more nearby records.
         </Notice>
       )}
       {data?.nodes.length ? (
         <>
           <div className="graph-meta">
             <span>
-              {data.nodes.length} nodes · {data.edges.length} relationships
+              {data.nodes.length} loaded nodes · {data.edges.length}{" "}
+              relationships
             </span>
-            <span>
-              {data.storage === "neo4j"
-                ? "Neo4j traversal"
-                : "Authorized SQL projection"}
-            </span>
+            <span>Imported evidence · access filtered</span>
           </div>
-          <div className="panel graph-panel">
-            <div className="graph-canvas">
-              <svg
-                viewBox={`0 0 1100 ${layout.height}`}
-                width="1100"
-                height={layout.height}
-                aria-label="Authorized knowledge graph"
-              >
-                <g>
-                  {data.edges.map((edge) => {
-                    const a = layout.positions.get(edge.source),
-                      b = layout.positions.get(edge.target);
-                    if (!a || !b) return null;
-                    const active =
-                      selected &&
-                      [edge.source, edge.target].includes(selected.id);
-                    return (
-                      <path
-                        key={edge.id}
-                        d={`M${a.x + 90},${a.y + 20} C${a.x + 140},${a.y + 20} ${b.x + 40},${b.y + 20} ${b.x + 90},${b.y + 20}`}
-                        fill="none"
-                        stroke={active ? "#27866e" : "#dce3e5"}
-                        strokeWidth={active ? 2 : 1}
-                        opacity={selected && !active ? 0.25 : 1}
-                      >
-                        <title>
-                          {edge.relation}: {edge.source} → {edge.target}
-                        </title>
-                      </path>
-                    );
-                  })}
-                </g>
-                <g>
-                  {data.nodes.map((node) => {
-                    const p = layout.positions.get(node.id);
-                    const color = NODE_COLORS[node.label] || "#657982";
-                    return (
-                      <g
-                        key={node.id}
-                        transform={`translate(${p.x},${p.y})`}
-                        onClick={() => setSelected(node)}
-                        onKeyDown={(e) => {
-                          if (e.key === "Enter" || e.key === " ") {
-                            e.preventDefault();
-                            setSelected(node);
-                          }
-                        }}
-                        tabIndex="0"
-                        role="button"
-                        aria-label={`${node.label}: ${node.name}`}
-                        className="graph-node"
-                      >
-                        <title>
-                          {node.name} · {node.id}
-                        </title>
-                        <rect
-                          width="180"
-                          height="42"
-                          rx="8"
-                          fill={selected?.id === node.id ? "#e6f3ed" : "#fff"}
-                          stroke={
-                            selected?.id === node.id ? "#126955" : "#d9e1e3"
-                          }
-                          strokeWidth={selected?.id === node.id ? 2 : 1}
-                        />
-                        <circle cx="12" cy="14" r="3" fill={color} />
-                        <text x="22" y="18" className="graph-node-label">
-                          {node.name.length > 20
-                            ? `${node.name.slice(0, 19)}…`
-                            : node.name}
-                        </text>
-                        <text x="12" y="32" className="graph-node-id">
-                          {node.id.length > 24
-                            ? `${node.id.slice(0, 23)}…`
-                            : node.id}
-                        </text>
-                      </g>
-                    );
-                  })}
-                </g>
-              </svg>
-            </div>
-            <div className="graph-legend">
-              {[...new Set(data.nodes.map((n) => n.label))].map((label) => (
-                <span key={label}>
-                  <i style={{ background: NODE_COLORS[label] || "#657982" }} />
-                  {label}
-                </span>
-              ))}
-            </div>
-          </div>
-          {selected && (
-            <div className="panel node-detail">
-              <div>
-                <span className="eyebrow">{selected.label}</span>
-                <h3>{selected.name}</h3>
-                <p className="small muted">{selected.id}</p>
-                <div className="source-tags">
-                  {selected.source_ids.map((id) => (
-                    <span key={id}>{id}</span>
-                  ))}
-                </div>
-              </div>
-              <button
-                className="button"
-                onClick={async () => {
-                  const id = selected.id;
-                  setSelected(null);
-                  await result.run(
-                    `/api/graph/entity/${encodeURIComponent(id)}?depth=2&limit=80`,
-                  );
-                }}
-              >
-                <GitBranch size={16} />
-                Explore neighbors
-              </button>
-            </div>
-          )}
+          <GraphExplorer
+            key={result.trace.path + result.trace.elapsed}
+            data={data}
+            onExplore={(id) =>
+              result.run(
+                `/api/graph/entity/${encodeURIComponent(id)}?depth=2&limit=80`,
+              )
+            }
+          />
           <JsonInspector trace={result.trace} filename="lore-graph.json" />
         </>
       ) : (
         !result.busy && (
-          <Empty
-            title={
-              data
-                ? "No accessible graph nodes"
-                : "A connected view of your knowledge"
-            }
-          >
-            {data
-              ? "This account has no accessible records for the selected project."
-              : "Choose a project and load its graph. Select a node to see its provenance."}
+          <Empty title="No accessible graph nodes">
+            Choose another project or account to explore its imported records.
           </Empty>
         )
       )}
